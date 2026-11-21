@@ -60,24 +60,62 @@ local service = setmetatable({}, {
 })
 
 local StreamBuffer
-do
-	local filename = "StreamBuffer"
-
-	StreamBuffer = loadstring(
-		game:HttpGet("https://raw.githubusercontent.com/luau/SomeHub/main/" .. filename .. ".luau", true),
-		filename
-	)()
-end
-
 local global_container
 do
-	local filename = "UniversalMethodFinder"
+	-- Pin the helper modules to a known commit so the engine does not depend
+	-- on the removed luau/SomeHub path or on a moving branch.
+	local HELPER_BASE_URL =
+		"https://raw.githubusercontent.com/rbxlx/SomeHub/5707267b4e091f550e67da98a7e050106324770e/"
+
+	local function loadHelperModule(filename)
+		local url = HELPER_BASE_URL .. filename .. ".luau"
+
+		local requestOk, source = pcall(function()
+			return game:HttpGet(url, true)
+		end)
+		assert(
+			requestOk,
+			("USSI could not download helper '%s': %s"):format(filename, tostring(source))
+		)
+		assert(
+			type(source) == "string" and #source > 0,
+			("USSI received an empty source for helper '%s'."):format(filename)
+		)
+
+		local compileOk, compiler, compileError = pcall(loadstring, source, filename)
+		assert(
+			compileOk,
+			("USSI could not compile helper '%s': %s"):format(filename, tostring(compiler))
+		)
+		assert(
+			type(compiler) == "function",
+			("USSI could not compile helper '%s': %s"):format(filename, tostring(compileError))
+		)
+
+		local runOk, module, extra = pcall(compiler)
+		assert(
+			runOk,
+			("USSI could not initialize helper '%s': %s"):format(filename, tostring(module))
+		)
+		return module, extra
+	end
+
+	StreamBuffer = loadHelperModule("StreamBuffer")
+	assert(
+		type(StreamBuffer) == "table" and type(StreamBuffer.new) == "function",
+		"USSI helper 'StreamBuffer' did not return a valid module."
+	)
 
 	local finder
-	finder, global_container = loadstring(
-		game:HttpGet("https://raw.githubusercontent.com/luau/SomeHub/main/" .. filename .. ".luau", true),
-		filename
-	)()
+	finder, global_container = loadHelperModule("UniversalMethodFinder")
+	assert(
+		type(finder) == "function",
+		"USSI helper 'UniversalMethodFinder' did not return its finder function."
+	)
+	assert(
+		type(global_container) == "table",
+		"USSI helper 'UniversalMethodFinder' did not return its global container."
+	)
 
 	finder({
 		-- request = 'string.find(...,"request",nil,true) and not string.find(...,"internal",nil,true)',
