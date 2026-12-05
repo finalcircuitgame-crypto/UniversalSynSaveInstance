@@ -2113,6 +2113,24 @@ do
 		- https://github.com/luau/UniversalSynSaveInstance/blob/main/Tools/NotScriptable-Related/Potentially%20Missing%20Properties%20Dumper/Potentially%20Missing%20Properties%20Dumper.luau
 		- https://github.com/luau/UniversalSynSaveInstance/blob/main/Tools/NotScriptable-Related/NotScriptable%20Dumper/NotScriptable%20Dumper.py
 		]]
+	local function ReadTerrainBinaryProperty(instance, propertyName)
+		if gethiddenproperty then
+			local ok, value = pcall(gethiddenproperty, instance, propertyName)
+			if ok and type(value) == "string" then
+				return value
+			end
+		end
+
+		if gethiddenproperty_fallback then
+			local ok, value = pcall(gethiddenproperty_fallback, instance, propertyName)
+			if ok and type(value) == "string" then
+				return value
+			end
+		end
+
+		return __BREAK
+	end
+
 	local NotScriptableFixes = {
 		Instance = {
 			AttributesSerialize = function(instance)
@@ -2712,6 +2730,16 @@ do
 
 		Terrain = {
 			AcquisitionMethod = "LastUsedModificationMethod", -- ? Not sure, RobloxScriptSecurity
+			-- Terrain's voxel grids are hidden BinaryString properties. Saving only
+			-- MaterialColors preserves the palette, not the actual terrain shape.
+			-- These values are already supported by the RBXL/RBXLX BinaryString
+			-- serializers below, so keep the engine's native grid payload intact.
+			SmoothGrid = function(instance)
+				return ReadTerrainBinaryProperty(instance, "SmoothGrid")
+			end,
+			PhysicsGrid = function(instance)
+				return ReadTerrainBinaryProperty(instance, "PhysicsGrid")
+			end,
 			-- Material = function(instance) -- EnableMaterialSlotTable FFlag, uncomment once GetMaterialSlot is enabled
 			-- 	local slots = {}
 			-- 	for slotIndex = 2, 1e9 do -- limit is 64?
