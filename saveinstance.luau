@@ -5491,6 +5491,21 @@ local function synsaveinstance(...)
 			local name = virtual and override.Properties.Name or instance.Name
 			local unknownTag, propClass, skipEntirely
 
+			-- Workspace always has a Terrain singleton, even in places with no
+			-- voxel data. Serializing that empty instance makes Studio try to
+			-- parent a second Terrain under Workspace when the place is opened.
+			-- Only skip it when CountCells confirms it is empty; if the method
+			-- is unavailable or errors, keep the instance rather than risk
+			-- silently dropping real terrain.
+			if class == "Terrain" then
+				local ok, cellCount = pcall(function()
+					return instance:CountCells()
+				end)
+				if ok and cellCount == 0 then
+					return
+				end
+			end
+
 			local own = DecompileIgnore[instance]
 			if own == nil then
 				local byClass = DecompileIgnore[class]
