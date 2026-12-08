@@ -5032,15 +5032,16 @@ local function synsaveinstance(...)
 		)
 	end
 
+	local deferredLuacidQueue = {}
+	local deferredLuacidByScript = {}
+	local deferredLuacidResults = {}
+	local deferredLuacidRateLimitAt
+
 	if not OPTIONS.Decompile then
 		ldecompile = function()
 			return "-- Decompiling is disabled"
 		end
 	else
-		local deferredLuacidQueue = {}
-		local deferredLuacidByScript = {}
-		local deferredLuacidResults = {}
-
 		ldecompile = function(script)
 			local deferredResult = deferredLuacidResults[script]
 			if deferredResult then
@@ -5100,6 +5101,7 @@ local function synsaveinstance(...)
 					-- A 429 is temporary: defer this script instead of immediately
 					-- falling back or embedding a failure in the save.
 					if string.find(tostring(luacidError), "HTTP 429", 1, true) then
+						deferredLuacidRateLimitAt = deferredLuacidRateLimitAt or os.clock()
 						if not bytecode then
 							local readOk, fetchedBytecode = getbytecode(script)
 							if readOk then
@@ -6690,6 +6692,17 @@ local function synsaveinstance(...)
 		local chunks = OPTIONS.Binary and emitBinary(ctx) or emitXML(ctx)
 
 		if #deferredLuacidQueue > 0 then
+			local cooldownRemaining = math.max(0, 60 - (os.clock() - (deferredLuacidRateLimitAt or os.clock())))
+			if cooldownRemaining > 0 then
+				setStatusDisplay(
+					"Waiting for Luacid rate limit",
+					string.format("%d queued script(s) • retrying in %d seconds", #deferredLuacidQueue, math.ceil(cooldownRemaining)),
+					0,
+					"DECOMPILING"
+				)
+				task.wait(cooldownRemaining)
+			end
+
 			setStatusDisplay(
 				"Retrying rate-limited scripts",
 				string.format("%d script(s) queued by Luacid", #deferredLuacidQueue),
