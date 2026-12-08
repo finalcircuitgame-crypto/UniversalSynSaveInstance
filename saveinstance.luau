@@ -5037,7 +5037,16 @@ local function synsaveinstance(...)
 			return "-- Decompiling is disabled"
 		end
 	else
+		local deferredLuacidQueue = {}
+		local deferredLuacidByScript = {}
+		local deferredLuacidResults = {}
+
 		ldecompile = function(script)
+			local deferredResult = deferredLuacidResults[script]
+			if deferredResult then
+				return deferredResult
+			end
+
 			local bytecode
 			if ScriptCache then
 				local readOk
@@ -5087,6 +5096,31 @@ local function synsaveinstance(...)
 				if not ok or type(result) ~= "string" or result == "" then
 					luacidError = result or "Empty Output"
 					ok, result = false, nil
+
+					-- A 429 is temporary: defer this script instead of immediately
+					-- falling back or embedding a failure in the save.
+					if string.find(tostring(luacidError), "HTTP 429", 1, true) then
+						if not bytecode then
+							local readOk, fetchedBytecode = getbytecode(script)
+							if readOk then
+								bytecode = fetchedBytecode
+							end
+						end
+
+						if type(bytecode) == "string" and bytecode ~= "" then
+							local queued = deferredLuacidByScript[script]
+						if not queued then
+							queued = {
+								script = script,
+								bytecode = bytecode,
+								token = "__USSI_LUACID_DEFERRED_" .. service.HttpService:GenerateGUID(false) .. "__",
+							}
+							deferredLuacidByScript[script] = queued
+							table.insert(deferredLuacidQueue, queued)
+						end
+						return queued.token
+					end
+				end
 				end
 			else
 				luacidError = "Luacid unavailable (requires getscriptbytecode and request())"
@@ -6651,7 +6685,80 @@ local function synsaveinstance(...)
 		end
 		ctx.mainRoots = mainRoots
 
+		-- First pass discovers scripts that hit Luacid's request-per-minute
+		-- limit. Their temporary tokens are never written to disk.
 		local chunks = OPTIONS.Binary and emitBinary(ctx) or emitXML(ctx)
+
+		if #deferredLuacidQueue > 0 then
+			setStatusDisplay(
+				"Retrying rate-limited scripts",
+				string.format("%d script(s) queued by Luacid", #deferredLuacidQueue),
+				0,
+				"DECOMPILING"
+			)
+
+			for i, queued in deferredLuacidQueue do
+				setStatusDisplay(
+					"Retrying rate-limited scripts",
+					string.format("%d / %d • %s", i, #deferredLuacidQueue, queued.script.Name),
+					i / #deferredLuacidQueue,
+					"DECOMPILING"
+				)
+
+				local retryOk, retryResult = false, nil
+				if luacidDecompiler then
+					retryOk, retryResult = run_with_loading(
+						"Retrying Luacid " .. queued.script.Name,
+						true,
+						nil,
+					luacidDecompiler,
+					queued.script,
+					queued.bytecode
+					)
+				end
+
+				if retryOk and type(retryResult) == "string" and retryResult ~= "" then
+					retryResult = string.gsub(retryResult, "\0", "\\0")
+				else
+					local retryError = retryResult or "Luacid retry failed"
+					if fallbackDecompiler then
+						local fallbackOk, fallbackResult = run_with_loading(
+							"Decompiling (fallback) " .. queued.script.Name,
+							true,
+							nil,
+							fallbackDecompiler,
+							queued.script
+						)
+						if fallbackOk and type(fallbackResult) == "string" and fallbackResult ~= "" then
+							retryOk, retryResult = true, string.gsub(fallbackResult, "\0", "\\0")
+						else
+							retryOk = false
+							retryResult = ("Luacid retry failed: %s\nFallback failed: %s"):format(
+								tostring(retryError),
+								tostring(fallbackResult or "Empty Output")
+							)
+						end
+					else
+						retryOk = false
+						retryResult = retryError
+					end
+				end
+
+				local finalSource = retryOk
+					and retryResult
+					or ("--[[ Failed to decompile. Reason:\n" .. tostring(retryResult or "Unknown error") .. "\n]]")
+				deferredLuacidResults[queued.script] = finalSource
+				if ScriptCache then
+					ldeccache[queued.bytecode] = finalSource
+				end
+				task.wait()
+			end
+
+			-- Re-encode from the collected hierarchy so XML and binary output
+			-- both contain the resolved source rather than deferred tokens.
+			totalsize = 0
+			chunks = OPTIONS.Binary and emitBinary(ctx) or emitXML(ctx)
+		end
 
 		if OPTIONS.ReadMe then
 			stampElapsed(chunks, os.clock() - elapse_t)
