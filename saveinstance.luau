@@ -5111,18 +5111,18 @@ local function synsaveinstance(...)
 
 						if type(bytecode) == "string" and bytecode ~= "" then
 							local queued = deferredLuacidByScript[script]
-						if not queued then
-							queued = {
-								script = script,
-								bytecode = bytecode,
-								token = "__USSI_LUACID_DEFERRED_" .. service.HttpService:GenerateGUID(false) .. "__",
-							}
-							deferredLuacidByScript[script] = queued
-							table.insert(deferredLuacidQueue, queued)
+							if not queued then
+								queued = {
+									script = script,
+									bytecode = bytecode,
+									token = "__USSI_LUACID_DEFERRED_" .. service.HttpService:GenerateGUID(false) .. "__",
+								}
+								deferredLuacidByScript[script] = queued
+								table.insert(deferredLuacidQueue, queued)
+							end
+							return queued.token
 						end
-						return queued.token
 					end
-				end
 				end
 			else
 				luacidError = "Luacid unavailable (requires getscriptbytecode and request())"
