@@ -4964,12 +4964,16 @@ local function synsaveinstance(...)
 	local LUACID_API_URL = "https://api.luacid.dev/decompile?type_annotations=useful&discard_names=named-except-loops&generated_names=readable&inferred_name_case=preserve&indent=4&interpolated_strings=true&math_constants=true&if_expressions=true&early_continue=true&early_return=true&uninline_local_functions=true&fold_single_use_temps=true&unfold_module_tables=true&keep_dead_functions=true&unicode_strings=true"
 	local LUACID_MAX_BYTECODE_SIZE = 512 * 1024 -- keyless API tier limit
 
-	local function luacidDecompile(script)
+	local function luacidDecompile(script, providedBytecode)
 		assert(type(getbytecode) == "function", "Luacid requires getscriptbytecode")
 		assert(type(luacidRequest) == "function", "Luacid requires the executor request() HTTP function")
 
-		local readOk, bytecode = getbytecode(script)
-		assert(readOk, "Could not read script bytecode: " .. tostring(bytecode))
+		local bytecode = providedBytecode
+		if not bytecode then
+			local readOk
+			readOk, bytecode = getbytecode(script)
+			assert(readOk, "Could not read script bytecode: " .. tostring(bytecode))
+		end
 		assert(type(bytecode) == "string", "getscriptbytecode did not return a bytecode string")
 
 		if bytecode == "" then
@@ -5076,7 +5080,8 @@ local function synsaveinstance(...)
 					true,
 					nil,
 					luacidDecompiler,
-					script
+					script,
+					bytecode
 				)
 
 				if not ok or type(result) ~= "string" or result == "" then
@@ -5115,7 +5120,7 @@ local function synsaveinstance(...)
 
 			local output
 			if ok then
-				result = string.gsub(result, "\\0", "\\\\0") -- Keep source files readable when a decompiler emits NUL bytes.
+				result = string.gsub(result, "\0", "\\0") -- Keep source files readable when a decompiler emits NUL bytes.
 				output = result
 			else
 				output = "--[[ Failed to decompile. Reason:\n" .. tostring(result or "Unknown error") .. "\n]]"
