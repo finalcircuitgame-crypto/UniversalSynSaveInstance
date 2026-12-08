@@ -4952,71 +4952,183 @@ local function synsaveinstance(...)
 		end
 	end
 
+	-- Luacid is the primary decompiler. It receives bytecode only; no place ID,
+	-- executor metadata, script path, or runtime context is sent to the API.
+	local luacidRequest
+	if type(GLOBAL_ENV.request) == "function" then
+		luacidRequest = GLOBAL_ENV.request
+	elseif type(GLOBAL_ENV.http_request) == "function" then
+		luacidRequest = GLOBAL_ENV.http_request
+	end
+
+	local LUACID_API_URL = "https://api.luacid.dev/decompile?type_annotations=useful&discard_names=named-except-loops&generated_names=readable&inferred_name_case=preserve&indent=4&interpolated_strings=true&math_constants=true&if_expressions=true&early_continue=true&early_return=true&uninline_local_functions=true&fold_single_use_temps=true&unfold_module_tables=true&keep_dead_functions=true&unicode_strings=true"
+	local LUACID_MAX_BYTECODE_SIZE = 512 * 1024 -- keyless API tier limit
+
+	local function luacidDecompile(script)
+		assert(type(getbytecode) == "function", "Luacid requires getscriptbytecode")
+		assert(type(luacidRequest) == "function", "Luacid requires the executor request() HTTP function")
+
+		local readOk, bytecode = getbytecode(script)
+		assert(readOk, "Could not read script bytecode: " .. tostring(bytecode))
+		assert(type(bytecode) == "string", "getscriptbytecode did not return a bytecode string")
+
+		if bytecode == "" then
+			return "-- The Script is Empty"
+		end
+		assert(
+			#bytecode <= LUACID_MAX_BYTECODE_SIZE,
+			("Bytecode is %d bytes; Luacid's keyless limit is %d bytes"):format(
+				#bytecode,
+				LUACID_MAX_BYTECODE_SIZE
+			)
+		)
+
+		local response = luacidRequest({
+			Url = LUACID_API_URL,
+			Method = "POST",
+			Headers = {
+				["Content-Type"] = "application/octet-stream",
+			},
+			Body = bytecode,
+		})
+
+		assert(type(response) == "table", "Luacid returned an invalid HTTP response")
+		local statusCode = tonumber(response.StatusCode or response.Status)
+		local body = response.Body
+
+		if statusCode ~= 200 then
+			local detail = type(body) == "string" and body or tostring(response.StatusMessage or "No response body")
+			error(("Luacid API returned HTTP %s: %s"):format(tostring(statusCode or "unknown"), detail))
+		end
+
+		assert(type(body) == "string" and body ~= "", "Luacid returned empty source")
+		if string.find(body, "^%-%- decompiler API request failed") then
+			error(body)
+		end
+
+		return body
+	end
+
+	local luacidDecompiler
+	if OPTIONS.Decompile and getbytecode and luacidRequest then
+		luacidDecompiler = makeTimeoutHandler(
+			OPTIONS.DecompileTimeout,
+			luacidDecompile,
+			"Luacid decompiler timed out"
+		)
+	end
+
+	-- Keep the existing executor decompiler as a compatibility fallback.
+	local fallbackDecompiler
+	if OPTIONS.Decompile and type(decompile) == "function" then
+		fallbackDecompiler = makeTimeoutHandler(
+			OPTIONS.DecompileTimeout,
+			decompile,
+			"Fallback decompiler timed out"
+		)
+	end
+
 	if not OPTIONS.Decompile then
 		ldecompile = function()
 			return "-- Decompiling is disabled"
 		end
-	elseif decompile then
-		local decomp = makeTimeoutHandler(OPTIONS.DecompileTimeout, decompile, "Decompiler timed out")
-
+	else
 		ldecompile = function(script)
-			-- local name = scr.ClassName .. scr.Name
 			local bytecode
 			if ScriptCache then
-				local s
-				s, bytecode = getbytecode(script)
-				local cached
+				local readOk
+				readOk, bytecode = getbytecode(script)
 
-				if s then
+				if readOk then
 					if not bytecode or bytecode == "" then
 						return "-- The Script is Empty"
 					end
-					cached = ldeccache[bytecode]
+
+					local cached = ldeccache[bytecode]
+					if cached then
+						if __DEBUG_MODE then
+							__DEBUG_MODE("Found in Cache", script:GetFullName())
+						end
+						return cached
+					elseif DecompileJobless then
+						return "-- Not found in already decompiled ScriptCache"
+					end
 				else
 					bytecode = nil
-				end
-
-				if cached then
-					if __DEBUG_MODE then
-						__DEBUG_MODE("Found in Cache", script:GetFullName())
+					if DecompileJobless then
+						return "-- Not found in already decompiled ScriptCache"
 					end
-					return cached
-				elseif DecompileJobless then
-					return "-- Not found in already decompiled ScriptCache"
 				end
-			else
-				if DecompileJobless then
-					return "-- Not found in already decompiled ScriptCache"
-				end
-
-				-- task.wait() -- TODO Maybe remove?
+			elseif DecompileJobless then
+				return "-- Not found in already decompiled ScriptCache"
 			end
 
-			local ok, result = run_with_loading("Decompiling " .. script.Name, true, nil, decomp, script)
-			if not result then
-				ok, result = false, "Empty Output"
+			local ok, result = false, nil
+			local luacidError
+
+			if luacidDecompiler then
+				if __DEBUG_MODE then
+					__DEBUG_MODE("Using Luacid", script:GetFullName())
+				end
+
+				ok, result = run_with_loading(
+					"Decompiling (Luacid) " .. script.Name,
+					true,
+					nil,
+					luacidDecompiler,
+					script
+				)
+
+				if not ok or type(result) ~= "string" or result == "" then
+					luacidError = result or "Empty Output"
+					ok, result = false, nil
+				end
+			else
+				luacidError = "Luacid unavailable (requires getscriptbytecode and request())"
+			end
+
+			if not ok and fallbackDecompiler then
+				if __DEBUG_MODE then
+					__DEBUG_MODE("Luacid unavailable/failed; trying fallback", script:GetFullName())
+				end
+
+				local fallbackOk, fallbackResult = run_with_loading(
+					"Decompiling (fallback) " .. script.Name,
+					true,
+					nil,
+					fallbackDecompiler,
+					script
+				)
+
+				if fallbackOk and type(fallbackResult) == "string" and fallbackResult ~= "" then
+					ok, result = true, fallbackResult
+				else
+					ok = false
+					result = ("Luacid failed: %s\nFallback failed: %s"):format(
+						tostring(luacidError),
+						tostring(fallbackResult or "Empty Output")
+					)
+				end
+			elseif not ok then
+				result = luacidError or "No compatible decompiler is available"
 			end
 
 			local output
 			if ok then
-				result = string.gsub(result, "\0", "\\0") -- ? Some decompilers sadly output \0 which prevents files from opening
+				result = string.gsub(result, "\\0", "\\\\0") -- Keep source files readable when a decompiler emits NUL bytes.
 				output = result
 			else
-				output = "--[[ Failed to decompile. Reason:\n" .. (result or "") .. "\n]]"
+				output = "--[[ Failed to decompile. Reason:\n" .. tostring(result or "Unknown error") .. "\n]]"
 			end
 
-			if ScriptCache and bytecode then -- TODO there might(?) be an edgecase where it manages to decompile (built-in) even though getscriptbytecode failed, and the output won't get cached
-				ldeccache[bytecode] = output -- ? Should we cache even if it timed out?
+			if ScriptCache and bytecode then
+				ldeccache[bytecode] = output
 				if __DEBUG_MODE then
 					__DEBUG_MODE("Cached", script:GetFullName())
 				end
 			end
 
 			return output
-		end
-	else
-		ldecompile = function()
-			return "-- Your Executor does NOT have a Decompiler"
 		end
 	end
 
