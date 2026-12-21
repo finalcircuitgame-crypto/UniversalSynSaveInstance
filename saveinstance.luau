@@ -4608,8 +4608,10 @@ local function synsaveinstance(...)
 		lastYield = os.clock()
 	end
 
-	local function yieldIfDue() -- ? Watchdog kills scripts that run >30s without yielding
-		if os.clock() - lastYield > 10 then
+	local YIELD_INTERVAL = 0.05 -- Keep long instance scans responsive instead of blocking the client for up to 10 seconds.
+
+	local function yieldIfDue()
+		if os.clock() - lastYield >= YIELD_INTERVAL then
 			yieldFrame()
 		end
 	end
