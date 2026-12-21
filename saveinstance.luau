@@ -4468,11 +4468,21 @@ local function synsaveinstance(...)
 
 		USSI.Running = nil
 
-		if savedFiles[placename] then -- ? AvoidFileOverwrite kinda messes with this, but shouldn't be an issue
-			return
+		-- SavedFiles is an in-progress lock, not a "already saved" cache.
+		-- Older versions could leave a boolean behind when a save exited before
+		-- Cleanup was registered. Treat those legacy entries as stale. Store the
+		-- owning coroutine so a later call can distinguish a live save from a
+		-- dead/stale lock instead of silently reporting a false success.
+		local activeSave = savedFiles[placename]
+		if activeSave then
+			local activeThread = type(activeSave) == "thread" and activeSave or nil
+			if activeThread and coroutine.status(activeThread) ~= "dead" then
+				error("A save for " .. placename .. " is already in progress")
+			end
+			savedFiles[placename] = nil
 		end
 
-		savedFiles[placename] = true
+		savedFiles[placename] = coroutine.running() or true
 
 		if mode ~= "scripts" then
 			IgnorePropertiesOfNotScriptsOnScriptsMode = nil
@@ -6717,90 +6727,126 @@ local function synsaveinstance(...)
 		elseif Callback then
 			setStatusDisplay("Delivering save data", get_size_format() .. " ready for callback", nil, "EXPORT")
 			Callback(table.concat(chunks), chunks)
-		elseif OPTIONS.AlternativeWritefile and appendfile then
-			-- Batch chunks into ~4MB appends: sizes come from #chunk, so nothing
-			-- is joined until a batch actually flushes. A whole-file concat would
-			-- overflow on large places.
-			local SEGMENT_SIZE = math.clamp(
-				tonumber(OPTIONS.WriteChunkSize) or (4 * 1024 * 1024),
-				256 * 1024,
-				16 * 1024 * 1024
-			)
-			local batch, batchSize, written = {}, 0, 0
+		elseif writefile then
+			setStatusDisplay("Writing output file", placename .. " • " .. get_size_format(), nil, "WRITING")
 
-			local function flush()
-				if batchSize == 0 then
-					return
-				end
-				written += batchSize
-				local progress = math.clamp(written / math.max(totalsize, 1), 0, 1)
-				setStatusDisplay(
-					"Writing output file",
-					string.format("%d%% • %.1f / %.1f MB", math.floor(progress * 100), written / 1048576, totalsize / 1048576),
-					progress,
-					"WRITING"
-				)
-				run_with_loading(
-					"Writing output file",
-					nil,
-					false,
-					appendfile,
-					placename,
-					table.concat(batch)
-				)
-				setStatusDisplay(
-					"Writing output file",
-					string.format("%d%% • %.1f / %.1f MB", math.floor(progress * 100), written / 1048576, totalsize / 1048576),
-					progress,
-					"WRITING"
-				)
-				table.clear(batch)
-				batchSize = 0
-				task.wait()
+			local expectedSize = 0
+			for _, chunk in chunks do
+				expectedSize += #chunk
 			end
 
-			setStatusDisplay("Writing output file", "Creating " .. placename, 0, "WRITING")
-			writefile(placename, "")
+			local function verifyOutput()
+				if not readfile then
+					return false, "readfile is unavailable; the output cannot be verified"
+				end
 
-			for _, chunk in chunks do
-				if #chunk >= SEGMENT_SIZE then
-					flush()
-					local offset = 1
-					while offset <= #chunk do
-						local piece = string.sub(chunk, offset, offset + SEGMENT_SIZE - 1)
-						appendfile(placename, piece)
-						offset += #piece
-						written += #piece
-						local progress = math.clamp(written / math.max(totalsize, 1), 0, 1)
+				local readOk, contents = pcall(readfile, placename)
+				if not readOk or type(contents) ~= "string" then
+					return false, "could not read the output file back"
+				end
+				if #contents ~= expectedSize then
+					return false, string.format(
+						"output size mismatch (expected %d bytes, got %d)",
+						expectedSize,
+						#contents
+					)
+				end
+
+				local offset = 1
+				for _, chunk in chunks do
+					local chunkEnd = offset + #chunk - 1
+					if string.sub(contents, offset, chunkEnd) ~= chunk then
+						return false, "output contents do not match the serialized save data"
+					end
+					offset = chunkEnd + 1
+				end
+				return true
+			end
+
+			local appendVerified = false
+			if OPTIONS.AlternativeWritefile and appendfile then
+				local appendOk, appendErr = pcall(function()
+					-- Batch chunks into ~4MB appends to avoid joining the entire save
+					-- in memory unless a verified writefile fallback is required.
+					local SEGMENT_SIZE = math.clamp(
+						tonumber(OPTIONS.WriteChunkSize) or (4 * 1024 * 1024),
+						256 * 1024,
+						16 * 1024 * 1024
+					)
+					local batch, batchSize, written = {}, 0, 0
+
+					local function appendData(data)
+						appendfile(placename, data)
+						written += #data
+						local progress = math.clamp(written / math.max(expectedSize, 1), 0, 1)
 						setStatusDisplay(
 							"Writing output file",
-							string.format("%d%% • %.1f / %.1f MB", math.floor(progress * 100), written / 1048576, totalsize / 1048576),
+							string.format("%d%% • %.1f / %.1f MB", math.floor(progress * 100), written / 1048576, expectedSize / 1048576),
 							progress,
 							"WRITING"
 						)
 						task.wait()
 					end
-				else
-					batch[#batch + 1] = chunk
-					batchSize += #chunk
-					if batchSize >= SEGMENT_SIZE then
-						flush()
+
+					local function flush()
+						if batchSize == 0 then
+							return
+						end
+					appendData(table.concat(batch))
+					table.clear(batch)
+					batchSize = 0
+				end
+
+					setStatusDisplay("Writing output file", "Creating " .. placename, 0, "WRITING")
+					writefile(placename, "")
+
+					for _, chunk in chunks do
+						if #chunk >= SEGMENT_SIZE then
+							flush()
+						local offset = 1
+						while offset <= #chunk do
+							local piece = string.sub(chunk, offset, offset + SEGMENT_SIZE - 1)
+							appendData(piece)
+							offset += #piece
+						end
+					else
+						batch[#batch + 1] = chunk
+						batchSize += #chunk
+						if batchSize >= SEGMENT_SIZE then
+							flush()
+						end
 					end
+				end
+				flush()
+				end)
+
+				if appendOk then
+					local verified, verifyError = verifyOutput()
+					if verified then
+						appendVerified = true
+					else
+						warn("USSI appendfile output verification failed: " .. tostring(verifyError))
+					end
+				else
+					warn("USSI appendfile failed: " .. tostring(appendErr))
 				end
 			end
 
-			flush()
-		elseif writefile then
-			setStatusDisplay("Writing output file", placename .. " • " .. get_size_format(), nil, "WRITING")
-			run_with_loading(
-				"Writing output file",
-				nil,
-				true,
-				writefile,
-				placename,
-				table.concat(chunks)
-			)
-		end
+			if not appendVerified then
+				setStatusDisplay("Writing output file", "Retrying with writefile for verification", nil, "WRITING")
+				local data = table.concat(chunks)
+				local writeOk, writeError = pcall(writefile, placename, data)
+				if not writeOk then
+					error("writefile failed: " .. tostring(writeError))
+				end
+
+				local verified, verifyError = verifyOutput()
+				if not verified then
+					error("Output file verification failed: " .. tostring(verifyError))
+				end
+			end
+		else
+			error("No supported file writer is available; no output file was created")
 	end
 
 	local Connections = {}
