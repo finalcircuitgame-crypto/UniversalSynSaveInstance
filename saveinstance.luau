@@ -4931,11 +4931,13 @@ local function synsaveinstance(...)
 		OPTIONS.scriptcache = true
 	end
 	local ScriptCache = OPTIONS.scriptcache and getscriptbytecode
-	local ldeccache = ScriptCache and USSI.ScriptCache
+	-- Keep Luacid results separate from legacy USSI.ScriptCache entries, which
+	-- may contain output produced by the old executor-decompiler fallback.
+	local ldeccache = ScriptCache and USSI.LuacidScriptCache
 
 	if ScriptCache and not ldeccache then
 		ldeccache = {}
-		USSI.ScriptCache = ldeccache
+		USSI.LuacidScriptCache = ldeccache
 	end
 
 	local getbytecode
@@ -5004,11 +5006,22 @@ local function synsaveinstance(...)
 
 		if statusCode ~= 200 then
 			local detail = type(body) == "string" and body or tostring(response.StatusMessage or "No response body")
-			error(("Luacid API returned HTTP %s: %s"):format(tostring(statusCode or "unknown"), detail))
+			local headers = response.Headers
+			local retryAfter = type(headers) == "table"
+				and (headers["Retry-After"] or headers["retry-after"])
+				or nil
+			local retryHint = retryAfter and (" [Retry-After: " .. tostring(retryAfter) .. "]") or ""
+			error(("Luacid API returned HTTP %s: %s%s"):format(
+				tostring(statusCode or "unknown"),
+				detail,
+				retryHint
+			))
 		end
 
 		assert(type(body) == "string" and body ~= "", "Luacid returned empty source")
-		if string.find(body, "^%-%- decompiler API request failed") then
+		if string.find(body, "^%-%- decompiler API request failed")
+			or string.find(string.lower(body), "^%-%- api request error")
+		then
 			error(body)
 		end
 
@@ -5024,20 +5037,99 @@ local function synsaveinstance(...)
 		)
 	end
 
-	-- Keep the existing executor decompiler as a compatibility fallback.
-	local fallbackDecompiler
-	if OPTIONS.Decompile and type(decompile) == "function" then
-		fallbackDecompiler = makeTimeoutHandler(
-			OPTIONS.DecompileTimeout,
-			decompile,
-			"Fallback decompiler timed out"
-		)
+	-- Luacid is the only supported decompiler path. Do not fall back to an
+	-- executor-provided decompile() function: its endpoint may be unavailable
+	-- or blocked even while Luacid is reachable.
+	local luacidRetryDelay = function(err, attempt)
+		local message = string.lower(tostring(err or "unknown Luacid error"))
+		local statusCode = tonumber(string.match(message, "http%s+(%d+)"))
+		local retryAfter = tonumber(string.match(message, "retry%-after:%s*(%d+%.?%d*)"))
+
+		-- Honor explicit rate-limit responses indefinitely. If the server does
+		-- not provide Retry-After, wait a minute before trying again.
+		if statusCode == 429 then
+			return math.max(retryAfter or 60, 1)
+		end
+
+		-- Temporary HTTP failures and transport errors are retried with capped
+		-- exponential backoff. Permanent client errors are reported to the save.
+		if statusCode == 408 or statusCode == 425 or (statusCode and statusCode >= 500 and statusCode <= 599) then
+			return math.min(60, 5 * 2 ^ math.min(math.max(attempt - 1, 0), 4))
+		end
+
+		if string.find(message, "rate limit", 1, true)
+			or string.find(message, "rate exceeded", 1, true)
+			or string.find(message, "too many requests", 1, true)
+			or string.find(message, "quota exceeded", 1, true)
+			or string.find(message, "request limit", 1, true)
+			or string.find(message, "usage limit", 1, true)
+			or string.find(message, "api limit", 1, true)
+		then
+			return math.max(retryAfter or 60, 1)
+		end
+
+		if string.find(message, "no response", 1, true)
+			or string.find(message, "timed out", 1, true)
+			or string.find(message, "timeout", 1, true)
+			or string.find(message, "connection", 1, true)
+			or string.find(message, "connect fail", 1, true)
+			or string.find(message, "dnsresolve", 1, true)
+			or string.find(message, "dns resolve", 1, true)
+			or string.find(message, "temporarily unavailable", 1, true)
+			or string.find(message, "service unavailable", 1, true)
+			or string.find(message, "bad gateway", 1, true)
+			or string.find(message, "gateway timeout", 1, true)
+			or string.find(message, "network error", 1, true)
+			or string.find(message, "empty source", 1, true)
+			or string.find(message, "invalid http response", 1, true)
+		then
+			return math.min(60, 5 * 2 ^ math.min(math.max(attempt - 1, 0), 4))
+		end
+
+		return nil
 	end
 
-	local deferredLuacidQueue = {}
-	local deferredLuacidByScript = {}
-	local deferredLuacidResults = {}
-	local deferredLuacidRateLimitAt
+	local function runLuacidUntilSuccess(script, bytecode)
+		if not luacidDecompiler then
+			return false, "Luacid unavailable (requires getscriptbytecode and request())"
+		end
+
+		local attempt = 0
+		while true do
+			attempt += 1
+			local ok, result = run_with_loading(
+				"Decompiling (Luacid) " .. script.Name,
+				true,
+				nil,
+				luacidDecompiler,
+				script,
+				bytecode
+			)
+
+			if ok and type(result) == "string" and result ~= ""
+				and not string.find(result, "^%-%- decompiler API request failed")
+			then
+				return true, result
+			end
+
+			local failure = result or "Luacid returned empty source"
+			local delaySeconds = luacidRetryDelay(failure, attempt)
+			if not delaySeconds then
+				return false, failure
+			end
+
+			if __DEBUG_MODE then
+				__DEBUG_MODE("Retrying Luacid", script:GetFullName(), attempt, failure)
+			end
+			setStatusDisplay(
+				"Waiting for Luacid",
+				string.format("%s • retry %d in %d seconds", script.Name, attempt, math.ceil(delaySeconds)),
+				nil,
+				"DECOMPILING"
+			)
+			task.wait(delaySeconds)
+		end
+	end
 
 	if not OPTIONS.Decompile then
 		ldecompile = function()
@@ -5045,12 +5137,8 @@ local function synsaveinstance(...)
 		end
 	else
 		ldecompile = function(script)
-			local deferredResult = deferredLuacidResults[script]
-			if deferredResult then
-				return deferredResult
-			end
-
 			local bytecode
+
 			if ScriptCache then
 				local readOk
 				readOk, bytecode = getbytecode(script)
@@ -5079,92 +5167,18 @@ local function synsaveinstance(...)
 				return "-- Not found in already decompiled ScriptCache"
 			end
 
-			local ok, result = false, nil
-			local luacidError
-
-			if luacidDecompiler then
-				if __DEBUG_MODE then
-					__DEBUG_MODE("Using Luacid", script:GetFullName())
-				end
-
-				ok, result = run_with_loading(
-					"Decompiling (Luacid) " .. script.Name,
-					true,
-					nil,
-					luacidDecompiler,
-					script,
-					bytecode
-				)
-
-				if not ok or type(result) ~= "string" or result == "" then
-					luacidError = result or "Empty Output"
-					ok, result = false, nil
-
-					-- A 429 is temporary: defer this script instead of immediately
-					-- falling back or embedding a failure in the save.
-					if string.find(tostring(luacidError), "HTTP 429", 1, true) then
-						deferredLuacidRateLimitAt = deferredLuacidRateLimitAt or os.clock()
-						if not bytecode then
-							local readOk, fetchedBytecode = getbytecode(script)
-							if readOk then
-								bytecode = fetchedBytecode
-							end
-						end
-
-						if type(bytecode) == "string" and bytecode ~= "" then
-							local queued = deferredLuacidByScript[script]
-							if not queued then
-								queued = {
-									script = script,
-									bytecode = bytecode,
-									token = "__USSI_LUACID_DEFERRED_" .. service.HttpService:GenerateGUID(false) .. "__",
-								}
-								deferredLuacidByScript[script] = queued
-								table.insert(deferredLuacidQueue, queued)
-							end
-							return queued.token
-						end
-					end
-				end
-			else
-				luacidError = "Luacid unavailable (requires getscriptbytecode and request())"
-			end
-
-			if not ok and fallbackDecompiler then
-				if __DEBUG_MODE then
-					__DEBUG_MODE("Luacid unavailable/failed; trying fallback", script:GetFullName())
-				end
-
-				local fallbackOk, fallbackResult = run_with_loading(
-					"Decompiling (fallback) " .. script.Name,
-					true,
-					nil,
-					fallbackDecompiler,
-					script
-				)
-
-				if fallbackOk and type(fallbackResult) == "string" and fallbackResult ~= "" then
-					ok, result = true, fallbackResult
-				else
-					ok = false
-					result = ("Luacid failed: %s\nFallback failed: %s"):format(
-						tostring(luacidError),
-						tostring(fallbackResult or "Empty Output")
-					)
-				end
-			elseif not ok then
-				result = luacidError or "No compatible decompiler is available"
-			end
-
+			local ok, result = runLuacidUntilSuccess(script, bytecode)
 			local output
 			if ok then
-				result = string.gsub(result, "\0", "\\0") -- Keep source files readable when a decompiler emits NUL bytes.
+				result = string.gsub(result, "\0", "\\0") -- Keep source text readable when it contains NUL bytes.
 				output = result
 			else
-				output = "--[[ Failed to decompile. Reason:\n" .. tostring(result or "Unknown error") .. "\n]]"
+				output = "--[[ Luacid decompilation failed:\n" .. tostring(result or "Unknown error") .. "\n]]"
 			end
 
-			if ScriptCache and bytecode then
+			-- Cache only successfully decompiled source. A temporary or permanent
+			-- API failure must not poison the cache for the next save attempt.
+			if ok and ScriptCache and bytecode then
 				ldeccache[bytecode] = output
 				if __DEBUG_MODE then
 					__DEBUG_MODE("Cached", script:GetFullName())
@@ -6689,91 +6703,9 @@ local function synsaveinstance(...)
 		end
 		ctx.mainRoots = mainRoots
 
-		-- First pass discovers scripts that hit Luacid's request-per-minute
-		-- limit. Their temporary tokens are never written to disk.
+		-- Decompile Lua source while emitting the selected save format. Each
+		-- ModuleScript now waits for Luacid retries to succeed before emission.
 		local chunks = OPTIONS.Binary and emitBinary(ctx) or emitXML(ctx)
-
-		if #deferredLuacidQueue > 0 then
-			local cooldownRemaining = math.max(0, 60 - (os.clock() - (deferredLuacidRateLimitAt or os.clock())))
-			if cooldownRemaining > 0 then
-				setStatusDisplay(
-					"Waiting for Luacid rate limit",
-					string.format("%d queued script(s) • retrying in %d seconds", #deferredLuacidQueue, math.ceil(cooldownRemaining)),
-					0,
-					"DECOMPILING"
-				)
-				task.wait(cooldownRemaining)
-			end
-
-			setStatusDisplay(
-				"Retrying rate-limited scripts",
-				string.format("%d script(s) queued by Luacid", #deferredLuacidQueue),
-				0,
-				"DECOMPILING"
-			)
-
-			for i, queued in deferredLuacidQueue do
-				setStatusDisplay(
-					"Retrying rate-limited scripts",
-					string.format("%d / %d • %s", i, #deferredLuacidQueue, queued.script.Name),
-					i / #deferredLuacidQueue,
-					"DECOMPILING"
-				)
-
-				local retryOk, retryResult = false, nil
-				if luacidDecompiler then
-					retryOk, retryResult = run_with_loading(
-						"Retrying Luacid " .. queued.script.Name,
-						true,
-						nil,
-					luacidDecompiler,
-					queued.script,
-					queued.bytecode
-					)
-				end
-
-				if retryOk and type(retryResult) == "string" and retryResult ~= "" then
-					retryResult = string.gsub(retryResult, "\0", "\\0")
-				else
-					local retryError = retryResult or "Luacid retry failed"
-					if fallbackDecompiler then
-						local fallbackOk, fallbackResult = run_with_loading(
-							"Decompiling (fallback) " .. queued.script.Name,
-							true,
-							nil,
-							fallbackDecompiler,
-							queued.script
-						)
-						if fallbackOk and type(fallbackResult) == "string" and fallbackResult ~= "" then
-							retryOk, retryResult = true, string.gsub(fallbackResult, "\0", "\\0")
-						else
-							retryOk = false
-							retryResult = ("Luacid retry failed: %s\nFallback failed: %s"):format(
-								tostring(retryError),
-								tostring(fallbackResult or "Empty Output")
-							)
-						end
-					else
-						retryOk = false
-						retryResult = retryError
-					end
-				end
-
-				local finalSource = retryOk
-					and retryResult
-					or ("--[[ Failed to decompile. Reason:\n" .. tostring(retryResult or "Unknown error") .. "\n]]")
-				deferredLuacidResults[queued.script] = finalSource
-				if ScriptCache then
-					ldeccache[queued.bytecode] = finalSource
-				end
-				task.wait()
-			end
-
-			-- Re-encode from the collected hierarchy so XML and binary output
-			-- both contain the resolved source rather than deferred tokens.
-			totalsize = 0
-			chunks = OPTIONS.Binary and emitBinary(ctx) or emitXML(ctx)
-		end
 
 		if OPTIONS.ReadMe then
 			stampElapsed(chunks, os.clock() - elapse_t)
