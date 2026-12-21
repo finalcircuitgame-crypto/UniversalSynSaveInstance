@@ -6694,6 +6694,10 @@ local function synsaveinstance(...)
 		end
 		ctx.mainRoots = mainRoots
 
+		-- Decompile Lua source while emitting the selected save format. Each
+		-- ModuleScript now waits for Luacid retries to succeed before emission.
+		local chunks = OPTIONS.Binary and emitBinary(ctx) or emitXML(ctx)
+
 		if OPTIONS.ReadMe then
 			stampElapsed(chunks, os.clock() - elapse_t)
 		end
