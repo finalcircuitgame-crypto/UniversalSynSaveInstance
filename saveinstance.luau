@@ -6847,6 +6847,7 @@ local function synsaveinstance(...)
 			end
 		else
 			error("No supported file writer is available; no output file was created")
+		end
 	end
 
 	local Connections = {}
