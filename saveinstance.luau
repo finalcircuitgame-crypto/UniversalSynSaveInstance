@@ -5017,7 +5017,9 @@ local function synsaveinstance(...)
 		end
 
 		assert(type(body) == "string" and body ~= "", "Luacid returned empty source")
-		if string.find(body, "^%-%- decompiler API request failed") then
+		if string.find(body, "^%-%- decompiler API request failed")
+			or string.find(string.lower(body), "^%-%- api request error")
+		then
 			error(body)
 		end
 
@@ -5054,8 +5056,11 @@ local function synsaveinstance(...)
 		end
 
 		if string.find(message, "rate limit", 1, true)
+			or string.find(message, "rate exceeded", 1, true)
 			or string.find(message, "too many requests", 1, true)
 			or string.find(message, "quota exceeded", 1, true)
+			or string.find(message, "request limit", 1, true)
+			or string.find(message, "usage limit", 1, true)
 			or string.find(message, "api limit", 1, true)
 		then
 			return math.max(retryAfter or 60, 1)
@@ -5073,6 +5078,8 @@ local function synsaveinstance(...)
 			or string.find(message, "bad gateway", 1, true)
 			or string.find(message, "gateway timeout", 1, true)
 			or string.find(message, "network error", 1, true)
+			or string.find(message, "empty source", 1, true)
+			or string.find(message, "invalid http response", 1, true)
 		then
 			return math.min(60, 5 * 2 ^ math.min(math.max(attempt - 1, 0), 4))
 		end
