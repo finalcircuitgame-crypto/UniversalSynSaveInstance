@@ -4931,11 +4931,13 @@ local function synsaveinstance(...)
 		OPTIONS.scriptcache = true
 	end
 	local ScriptCache = OPTIONS.scriptcache and getscriptbytecode
-	local ldeccache = ScriptCache and USSI.ScriptCache
+	-- Keep Luacid results separate from legacy USSI.ScriptCache entries, which
+	-- may contain output produced by the old executor-decompiler fallback.
+	local ldeccache = ScriptCache and USSI.LuacidScriptCache
 
 	if ScriptCache and not ldeccache then
 		ldeccache = {}
-		USSI.ScriptCache = ldeccache
+		USSI.LuacidScriptCache = ldeccache
 	end
 
 	local getbytecode
