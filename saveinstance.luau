@@ -62,10 +62,10 @@ local service = setmetatable({}, {
 local StreamBuffer
 local global_container
 do
-	-- Pin the helper modules to a known commit so the engine does not depend
-	-- on the removed luau/SomeHub path or on a moving branch.
+	-- Keep helper modules in this repository so startup behavior is versioned
+	-- with the engine and does not depend on a third-party runtime module.
 	local HELPER_BASE_URL =
-		"https://raw.githubusercontent.com/rbxlx/SomeHub/5707267b4e091f550e67da98a7e050106324770e/"
+		"https://raw.githubusercontent.com/finalcircuitgame-crypto/UniversalSynSaveInstance/main/"
 
 	local function loadHelperModule(filename)
 		local url = HELPER_BASE_URL .. filename .. ".luau"
@@ -4608,8 +4608,10 @@ local function synsaveinstance(...)
 		lastYield = os.clock()
 	end
 
-	local function yieldIfDue() -- ? Watchdog kills scripts that run >30s without yielding
-		if os.clock() - lastYield > 10 then
+	local YIELD_INTERVAL = 0.05 -- Keep long instance scans responsive instead of blocking the client for up to 10 seconds.
+
+	local function yieldIfDue()
+		if os.clock() - lastYield >= YIELD_INTERVAL then
 			yieldFrame()
 		end
 	end
