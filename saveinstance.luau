@@ -5006,7 +5006,7 @@ local function synsaveinstance(...)
 			local detail = type(body) == "string" and body or tostring(response.StatusMessage or "No response body")
 			local headers = response.Headers
 			local retryAfter = type(headers) == "table"
-				and (headers["Retry-After"] or headers["retry-after"] or headers["retry-after".lower])
+				and (headers["Retry-After"] or headers["retry-after"])
 				or nil
 			local retryHint = retryAfter and (" [Retry-After: " .. tostring(retryAfter) .. "]") or ""
 			error(("Luacid API returned HTTP %s: %s%s"):format(
@@ -5078,12 +5078,6 @@ local function synsaveinstance(...)
 		end
 
 		return nil
-	end
-
-	local ldeccache = ScriptCache and USSI.ScriptCache
-	if ScriptCache and not ldeccache then
-		ldeccache = {}
-		USSI.ScriptCache = ldeccache
 	end
 
 	local function runLuacidUntilSuccess(script, bytecode)
