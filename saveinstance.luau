@@ -2132,6 +2132,12 @@ do
 	end
 
 	local NotScriptableFixes = {
+		WeldConstraint = {
+			-- Internal reference properties are not scriptable on some clients.
+			-- Read their public equivalents so serialized Ref values are preserved.
+			Part0Internal = "Part0",
+			Part1Internal = "Part1",
+		},
 		Instance = {
 			AttributesSerialize = function(instance)
 				local attrs = instance:GetAttributes()
