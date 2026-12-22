@@ -5589,7 +5589,7 @@ local function synsaveinstance(...)
 			if gethiddenproperty_fallback then
 				ok, result = pcall(gethiddenproperty_fallback, instance, PropertyName)
 			end
-			if result == nil and not nilIsValid(Category, Optional) then
+			if result == nil and (not nilIsValid(Category, Optional) or Fallback ~= nil) then
 				ok = nil
 			end
 			if ok then
