@@ -4549,20 +4549,57 @@ local function synsaveinstance(...)
 			end
 		elseif mode == "scripts" then
 			-- TODO: Only save paths that lead to scripts (nothing else)
-			-- Currently saves paths along with children of each tree
+			-- Currently saves paths along with children of each tree.
+			-- Do not call GetDescendants() here: it materializes the entire game
+			-- hierarchy in one engine call and can freeze/crash Xeno in large games.
+			-- Walk one branch at a time and yield regularly so the client remains
+			-- responsive while finding the top-level roots that contain scripts.
 			local unique = {}
-			for _, instance in TempRoot:GetDescendants() do
-				if isLuaSourceContainer(instance) then
-					local Parent = instance.Parent
+			local scanLastYield = os.clock()
+			local scanStack = {
+				{
+					children = TempRoot:GetChildren(),
+					index = 1,
+				},
+			}
+
+			while #scanStack > 0 do
+				local frame = scanStack[#scanStack]
+				local child = frame.children[frame.index]
+
+				if not child then
+					scanStack[#scanStack] = nil
+					continue
+				end
+
+				frame.index += 1
+
+				if os.clock() - scanLastYield >= 0.05 then
+					pcall(task.wait)
+					scanLastYield = os.clock()
+				end
+
+				if isLuaSourceContainer(child) then
+					local root = child
+					local Parent = root.Parent
 					while Parent and Parent ~= TempRoot do
-						instance = instance.Parent
-						Parent = instance.Parent
+						root = Parent
+						Parent = root.Parent
 					end
 					if Parent then
-						unique[instance] = true
+						unique[root] = true
 					end
 				end
+
+				local children = child:GetChildren()
+				if #children > 0 then
+					scanStack[#scanStack + 1] = {
+						children = children,
+						index = 1,
+					}
+				end
 			end
+
 			for instance in unique do
 				table.insert(tmp, instance)
 			end
