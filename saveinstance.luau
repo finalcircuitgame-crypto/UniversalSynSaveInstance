@@ -142,7 +142,11 @@ local EXECUTOR_NAME = identify_executor and identify_executor() or ""
 local setrbxclipboard = global_container.setrbxclipboard
 
 -- local cloneref = global_container.cloneref
-local gethiddenproperty = global_container.gethiddenproperty
+-- Xeno's gethiddenproperty implementation can hang or crash the client on large places.
+-- Skip its datatype probes and hidden-property calls; the UGCValidationService
+-- fallback below is safer and already supports the reduced-read path.
+local IS_XENO = string.find(string.lower(tostring(EXECUTOR_NAME)), "xeno", 1, true) ~= nil
+local gethiddenproperty = not IS_XENO and global_container.gethiddenproperty or nil
 local gethiddenproperty_fallback
 
 -- These should be universal enough
