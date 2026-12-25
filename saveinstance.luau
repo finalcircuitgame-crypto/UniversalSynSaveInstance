@@ -65,21 +65,97 @@ do
 	-- Keep helper modules in this repository so startup behavior is versioned
 	-- with the engine and does not depend on a third-party runtime module.
 	local HELPER_BASE_URL =
-		"https://raw.githubusercontent.com/finalcircuitgame-crypto/UniversalSynSaveInstance/main/"
+		"https://raw.githubusercontent.com/finalcircuitgame-crypto/UniversalSynSaveInstance/refs/heads/main/"
+	local HELPER_CDN_URL =
+		"https://cdn.jsdelivr.net/gh/finalcircuitgame-crypto/UniversalSynSaveInstance@main/"
+
+	local function isValidHelperSource(filename, source)
+		if type(source) ~= "string" or #source < 100 then
+			return false, "response was empty or incomplete"
+		end
+
+		local trimmed = source:match("^%s*(.*)$") or source
+		if trimmed:sub(1, 1) == "<"
+			or trimmed:find("<!DOCTYPE", 1, true)
+			or trimmed:find("<html", 1, true) then
+			return false, "received HTML instead of Luau source"
+		end
+
+		if filename == "StreamBuffer" then
+			if not source:find("local StreamBuffer", 1, true)
+				or not source:find("function StreamBuffer.new", 1, true) then
+				return false, "response does not contain the StreamBuffer module"
+			end
+		elseif filename == "UniversalMethodFinder" then
+			if not source:find("local function finder", 1, true)
+				or not source:find("return finder, globalcontainer", 1, true) then
+				return false, "response does not contain the expected method finder"
+			end
+		end
+
+		return true
+	end
 
 	local function loadHelperModule(filename)
-		local url = HELPER_BASE_URL .. filename .. ".luau"
+		local filePath = filename .. ".luau"
+		local lastError = "no download attempt completed"
+		local source
 
-		local requestOk, source = pcall(function()
-			return game:HttpGet(url, true)
-		end)
+		-- Executor/HTTP caches can return an HTML error page for a previously
+		-- failed request. Use unique URLs, validate the body, and retry before
+		-- passing anything to loadstring.
+		for attempt = 1, 3 do
+			local url = HELPER_BASE_URL
+				.. filePath
+				.. "?_ussi_nocache="
+				.. service.HttpService:GenerateGUID(false)
+
+			local requestOk, response = pcall(function()
+				return game:HttpGet(url, true)
+			end)
+
+			if requestOk then
+				local valid, validationError = isValidHelperSource(filename, response)
+				if valid then
+					source = response
+					break
+				end
+				lastError = validationError .. ": " .. tostring(response):sub(1, 120)
+			else
+				lastError = tostring(response)
+			end
+
+			if attempt < 3 then
+				task.wait(0.4 * attempt)
+			end
+		end
+
+		-- Use jsDelivr as an independent delivery path if raw GitHub keeps
+		-- returning an invalid response.
+		if not source then
+			local cdnUrl = HELPER_CDN_URL
+				.. filePath
+				.. "?_ussi_nocache="
+				.. service.HttpService:GenerateGUID(false)
+			local cdnOk, cdnResponse = pcall(function()
+				return game:HttpGet(cdnUrl, true)
+			end)
+
+			if cdnOk then
+				local valid, validationError = isValidHelperSource(filename, cdnResponse)
+				if valid then
+					source = cdnResponse
+				else
+					lastError = validationError .. ": " .. tostring(cdnResponse):sub(1, 120)
+				end
+			else
+				lastError = tostring(cdnResponse)
+			end
+		end
+
 		assert(
-			requestOk,
-			("USSI could not download helper '%s': %s"):format(filename, tostring(source))
-		)
-		assert(
-			type(source) == "string" and #source > 0,
-			("USSI received an empty source for helper '%s'."):format(filename)
+			source,
+			("USSI could not download valid helper '%s' after retries: %s"):format(filename, lastError)
 		)
 
 		local compileOk, compiler, compileError = pcall(loadstring, source, filename)
