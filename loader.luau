@@ -117,10 +117,9 @@ local function validateGuiSource(source)
     end
 
     local trimmed = source:match("^%s*(.*)$") or source
-    if trimmed:sub(1, 1) == "<"
-        or trimmed:find("<!DOCTYPE", 1, true)
-        or trimmed:find("<html", 1, true)
-        or trimmed:find("Backend.max_conn", 1, true) then
+    -- Only inspect the beginning: valid Luau can contain HTML signatures
+    -- as string literals in its own response-validation code.
+    if trimmed:sub(1, 1) == "<" then
         return nil, "server returned HTML/error content instead of Luau"
     end
 
