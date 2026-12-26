@@ -10,8 +10,9 @@
 ]]
 
 local REPO = "https://raw.githubusercontent.com/finalcircuitgame-crypto/UniversalSynSaveInstance/main/"
+local CDN_REPO = "https://cdn.jsdelivr.net/gh/finalcircuitgame-crypto/UniversalSynSaveInstance@main/"
 local GUI_NAME = "USSI_Executor_GUI"
-local GUI_VERSION = "v1.13.15"
+local GUI_VERSION = "v1.13.16"
 
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
@@ -249,14 +250,80 @@ local function setStartupStatus(title, detail, progress)
     updateStartupProgress(progress)
 end
 
+local function makeCacheToken()
+    local ok, token = pcall(function()
+        return HttpService:GenerateGUID(false)
+    end)
+    if ok and type(token) == "string" then
+        return token
+    end
+    return tostring(os.time()) .. "-" .. tostring(math.floor(os.clock() * 1000000))
+end
+
+local function isValidEngineSource(source)
+    if type(source) ~= "string" or #source < 10000 then
+        return false, "response was empty or unexpectedly small (" .. tostring(type(source) == "string" and #source or 0) .. " bytes)"
+    end
+
+    local trimmed = source:match("^%s*(.*)$") or source
+    if trimmed:sub(1, 1) == "<"
+        or trimmed:find("<!DOCTYPE", 1, true)
+        or trimmed:find("<html", 1, true)
+        or trimmed:find("Backend.max_conn", 1, true)
+        or trimmed:find("Service Unavailable", 1, true) then
+        return false, "server returned an HTML/error response instead of Luau"
+    end
+
+    if not source:find("return synsaveinstance", 1, true) then
+        return false, "response is missing the save-engine entry point"
+    end
+
+    return true
+end
+
+local function fetchEngineSource()
+    local sources = {
+        { Name = "GitHub Raw", Base = REPO },
+        { Name = "jsDelivr CDN", Base = CDN_REPO },
+    }
+    local lastError = "no download attempt completed"
+
+    for _, provider in ipairs(sources) do
+        for attempt = 1, 3 do
+            local url = provider.Base .. "saveinstance.luau?_ussi_nocache=" .. makeCacheToken()
+            local ok, response = pcall(function()
+                return game:HttpGet(url, true)
+            end)
+
+            if ok then
+                local valid, reason = isValidEngineSource(response)
+                if valid then
+                    print("[USSI GUI] Save engine downloaded from " .. provider.Name
+                        .. " (" .. #response .. " bytes).")
+                    return response
+                end
+                lastError = provider.Name .. " attempt " .. attempt .. ": " .. reason
+            else
+                lastError = provider.Name .. " attempt " .. attempt .. ": " .. tostring(response)
+            end
+
+            if attempt < 3 then
+                task.wait(0.5 * attempt)
+            end
+        end
+        warn("[USSI GUI] " .. provider.Name .. " unavailable; switching download provider.")
+    end
+
+    error("Could not download a valid save engine after retries. Last error: " .. lastError)
+end
+
 local function loadEngine()
-    setStartupStatus("Downloading save engine", "Fetching saveinstance.luau from GitHub...", 0.22)
-    local source = game:HttpGet(REPO .. "saveinstance.luau?v=" .. GUI_VERSION, true)
-    assert(type(source) == "string" and #source > 1000, "GitHub returned an empty or incomplete save engine.")
+    setStartupStatus("Downloading save engine", "Trying GitHub Raw with CDN failover...", 0.22)
+    local source = fetchEngineSource()
 
     setStartupStatus("Compiling save engine", string.format("Downloaded %.1f KB • compiling serializer...", #source / 1024), 0.58)
     local chunk, err = loadstring(source, "USSI")
-    assert(chunk, err)
+    assert(type(chunk) == "function", "Save engine compilation failed: " .. tostring(err))
 
     setStartupStatus("Initializing engine", "Preparing serializer and compatibility checks...", 0.82)
     local engine = chunk()
