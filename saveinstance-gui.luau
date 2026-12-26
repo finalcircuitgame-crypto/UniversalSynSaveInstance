@@ -266,11 +266,9 @@ local function isValidEngineSource(source)
     end
 
     local trimmed = source:match("^%s*(.*)$") or source
-    if trimmed:sub(1, 1) == "<"
-        or trimmed:find("<!DOCTYPE", 1, true)
-        or trimmed:find("<html", 1, true)
-        or trimmed:find("Backend.max_conn", 1, true)
-        or trimmed:find("Service Unavailable", 1, true) then
+    -- Inspect only the first non-whitespace character. The engine source
+    -- contains HTML signatures in validation string literals.
+    if trimmed:sub(1, 1) == "<" then
         return false, "server returned an HTML/error response instead of Luau"
     end
 
