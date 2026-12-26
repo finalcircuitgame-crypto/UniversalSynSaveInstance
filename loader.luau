@@ -12,10 +12,14 @@
 ]]
 
 local BASE_URL = "https://raw.githubusercontent.com/finalcircuitgame-crypto/UniversalSynSaveInstance/"
+local CDN_BASE_URL = "https://cdn.jsdelivr.net/gh/finalcircuitgame-crypto/UniversalSynSaveInstance@"
 local MAIN_URL = BASE_URL .. "main/saveinstance-gui.luau"
+local CDN_MAIN_URL = CDN_BASE_URL .. "main/saveinstance-gui.luau"
 
--- Stable fallback in case GitHub's main branch cannot be reached.
-local FALLBACK_URL = BASE_URL .. "f69c88f05c50723971a09af95a7fb97e4ae2fd68/saveinstance-gui.luau"
+-- Stable pinned fallback in case the main branch is temporarily unavailable.
+local FALLBACK_REF = "f69c88f05c50723971a09af95a7fb97e4ae2fd68"
+local FALLBACK_URL = BASE_URL .. FALLBACK_REF .. "/saveinstance-gui.luau"
+local CDN_FALLBACK_URL = CDN_BASE_URL .. FALLBACK_REF .. "/saveinstance-gui.luau"
 
 local MIN_VERSION = { 1, 13, 8 }
 
@@ -107,27 +111,56 @@ local function getFreshSource(url)
     return game:HttpGet(requestUrl)
 end
 
-local function download(url)
-    local ok, source = pcall(getFreshSource, url)
-    if not ok then
-        return nil, source
-    end
+local function validateGuiSource(source)
     if type(source) ~= "string" or #source < 1000 then
-        return nil, "GitHub returned an empty or incomplete GUI source."
+        return nil, "response was empty or incomplete"
+    end
+
+    local trimmed = source:match("^%s*(.*)$") or source
+    if trimmed:sub(1, 1) == "<"
+        or trimmed:find("<!DOCTYPE", 1, true)
+        or trimmed:find("<html", 1, true)
+        or trimmed:find("Backend.max_conn", 1, true) then
+        return nil, "server returned HTML/error content instead of Luau"
     end
 
     local version = source:match('local GUI_VERSION%s*=%s*"([^"]+)"')
     if not version then
-        return nil, "The downloaded file does not contain a GUI version marker."
+        return nil, "missing GUI version marker"
     end
     if not versionAtLeast(version, MIN_VERSION) then
-        return nil, "GitHub returned outdated GUI " .. version .. "."
+        return nil, "outdated GUI " .. version
     end
     if not source:find("USSI_Executor_GUI", 1, true) then
-        return nil, "The downloaded file does not look like the USSI GUI."
+        return nil, "response does not look like the USSI GUI"
     end
 
-    return source, version
+    return version
+end
+
+local function download(urls)
+    local lastError = "no download attempt completed"
+
+    for _, candidate in ipairs(urls) do
+        for attempt = 1, 3 do
+            local ok, source = pcall(getFreshSource, candidate)
+            if ok then
+                local version, validationError = validateGuiSource(source)
+                if version then
+                    return source, version
+                end
+                lastError = validationError
+            else
+                lastError = tostring(source)
+            end
+
+            if attempt < 3 then
+                task.wait(0.4 * attempt)
+            end
+        end
+    end
+
+    return nil, lastError
 end
 
 if type(loadstring) ~= "function" then
@@ -137,11 +170,11 @@ end
 
 log("Checking for the latest GUI...")
 
-local source, version = download(MAIN_URL)
+local source, version = download({ MAIN_URL, CDN_MAIN_URL })
 if not source then
     local mainError = version
-    log("Main branch unavailable (" .. tostring(mainError) .. "); trying the stable fallback.")
-    source, version = download(FALLBACK_URL)
+    log("Main branch unavailable (" .. tostring(mainError) .. "); trying the pinned fallback.")
+    source, version = download({ FALLBACK_URL, CDN_FALLBACK_URL })
 end
 
 if not source then
