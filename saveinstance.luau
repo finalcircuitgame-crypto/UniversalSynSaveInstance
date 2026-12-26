@@ -131,25 +131,32 @@ do
 		end
 
 		-- Use jsDelivr as an independent delivery path if raw GitHub keeps
-		-- returning an invalid response.
+		-- returning an invalid response. Retry this provider too: transient CDN
+		-- errors should not make an otherwise recoverable startup fail.
 		if not source then
-			local cdnUrl = HELPER_CDN_URL
-				.. filePath
-				.. "?_ussi_nocache="
-				.. service.HttpService:GenerateGUID(false)
-			local cdnOk, cdnResponse = pcall(function()
-				return game:HttpGet(cdnUrl, true)
-			end)
+			for attempt = 1, 3 do
+				local cdnUrl = HELPER_CDN_URL
+					.. filePath
+					.. "?_ussi_nocache="
+					.. service.HttpService:GenerateGUID(false)
+				local cdnOk, cdnResponse = pcall(function()
+					return game:HttpGet(cdnUrl, true)
+				end)
 
-			if cdnOk then
-				local valid, validationError = isValidHelperSource(filename, cdnResponse)
-				if valid then
-					source = cdnResponse
-				else
+				if cdnOk then
+					local valid, validationError = isValidHelperSource(filename, cdnResponse)
+					if valid then
+						source = cdnResponse
+						break
+					end
 					lastError = validationError .. ": " .. tostring(cdnResponse):sub(1, 120)
+				else
+					lastError = tostring(cdnResponse)
 				end
-			else
-				lastError = tostring(cdnResponse)
+
+				if attempt < 3 then
+					task.wait(0.5 * attempt)
+				end
 			end
 		end
 
