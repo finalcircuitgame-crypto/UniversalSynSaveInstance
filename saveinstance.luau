@@ -4801,7 +4801,7 @@ local function synsaveinstance(...)
 				previousDetail = StatusDetail and StatusDetail.Text
 			end
 			LoadingText = text
-			setStatusDisplay(text, "This step may take a moment.", nil, "WORKING")
+			setStatusDisplay(text, "Running this operation • waiting for the current step to finish...", nil, "WORKING")
 			IsLoading = true
 			ensureSpinner()
 			if waitForRender then
@@ -5471,7 +5471,7 @@ local function synsaveinstance(...)
 			local etaText = average and formatStatusDuration(average * remaining) or "Estimating..."
 			setStatusDisplay(
 				"Decompiling scripts",
-				string.format("%d / %d complete • ETA %s • %s", completedBefore, DecompileStats.total, etaText, instance.Name),
+				string.format("%d / %d complete • ETA %s\nCurrent: %s", completedBefore, DecompileStats.total, etaText, instance:GetFullName()),
 				DecompileStats.total > 0 and completedBefore / DecompileStats.total or nil,
 				"DECOMPILE"
 			)
@@ -5484,9 +5484,12 @@ local function synsaveinstance(...)
 			local remainingNow = math.max(0, DecompileStats.total - completed)
 			local etaNow = completed >= math.min(2, math.max(1, DecompileStats.total))
 				and formatStatusDuration(averageNow * remainingNow) or "Estimating..."
+			if string.find(value, "^%-%-%[%[ Luacid decompilation failed:", 1) then
+				DecompileStats.failed += 1
+			end
 			setStatusDisplay(
 				"Decompiling scripts",
-				string.format("%d / %d complete • Avg %s/script • ETA %s", completed, DecompileStats.total, formatStatusDuration(averageNow), etaNow),
+				string.format("%d / %d complete • Avg %s/script • ETA %s\nLast processed: %s", completed, DecompileStats.total, formatStatusDuration(averageNow), etaNow, instance.Name),
 				DecompileStats.total > 0 and completed / DecompileStats.total or nil,
 				"DECOMPILE"
 			)
@@ -6902,7 +6905,7 @@ local function synsaveinstance(...)
 			DecompileStats.startedAt = os.clock()
 			setStatusDisplay(
 				"Preparing decompilation",
-				string.format("%d script containers found • Measuring decompilation speed...", totalScripts),
+				string.format("%d eligible script containers • ETA will appear after timing samples", totalScripts),
 				0,
 				"DECOMPILE"
 			)
