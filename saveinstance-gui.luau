@@ -345,8 +345,8 @@ local Theme = {
     Border = Color3.fromRGB(43, 48, 61),
     Text = Color3.fromRGB(238, 241, 248),
     Muted = Color3.fromRGB(145, 153, 170),
-    Accent = Color3.fromRGB(119, 104, 255),
-    AccentHover = Color3.fromRGB(139, 126, 255),
+    Accent = Color3.fromRGB(76, 137, 245),
+    AccentHover = Color3.fromRGB(99, 155, 255),
     Green = Color3.fromRGB(74, 205, 142),
     Red = Color3.fromRGB(239, 92, 106),
 }
@@ -356,7 +356,7 @@ local ThemePresets = {
         Background = Color3.fromRGB(15, 17, 23), Surface = Color3.fromRGB(22, 25, 33),
         Surface2 = Color3.fromRGB(29, 33, 43), Border = Color3.fromRGB(43, 48, 61),
         Text = Color3.fromRGB(238, 241, 248), Muted = Color3.fromRGB(145, 153, 170),
-        Accent = Color3.fromRGB(119, 104, 255), AccentHover = Color3.fromRGB(139, 126, 255),
+        Accent = Color3.fromRGB(76, 137, 245), AccentHover = Color3.fromRGB(99, 155, 255),
         Green = Color3.fromRGB(74, 205, 142), Red = Color3.fromRGB(239, 92, 106),
     },
     ["Ocean Blue"] = {
@@ -997,7 +997,7 @@ local sideLayout = create("UIListLayout", {
     SortOrder = Enum.SortOrder.LayoutOrder,
 }, Sidebar)
 create("UIPadding", {
-    PaddingTop = UDim.new(0, 76),
+    PaddingTop = UDim.new(0, 14),
     PaddingLeft = UDim.new(0, 12),
     PaddingRight = UDim.new(0, 12),
     PaddingBottom = UDim.new(0, 70),
@@ -1125,6 +1125,12 @@ local function makePage(name)
     }, Content)
     local pageLayout = create("UIListLayout", { Padding = UDim.new(0, 11), SortOrder = Enum.SortOrder.LayoutOrder }, page)
     registerDensity(pageLayout, "Padding", UDim.new(0, 11), UDim.new(0, 7))
+    local pageTitle = label(page, name, 21, Theme.Text, Enum.Font.GothamSemibold)
+    pageTitle.LayoutOrder = -100
+    pageTitle.Size = UDim2.new(1, 0, 0, 30)
+    local pageSubtitle = label(page, "Configure your export workspace and review the available controls.", 10, Theme.Muted)
+    pageSubtitle.LayoutOrder = -99
+    pageSubtitle.Size = UDim2.new(1, 0, 0, 18)
     pages[name] = page
     local nav = button(Sidebar, name, 35, false)
     navOrder = navOrder + 10
@@ -1421,6 +1427,13 @@ local runProgressMode
 
 local function setStatus(message, color, progress)
     statusLabel.Text = "●  " .. message
+    if appStateText and appStateText.Parent then
+        appStateText.Text = color == Theme.Red and "ERROR" or (color == Theme.Green and "READY" or "WORKING")
+        appStateText.TextColor3 = color or Theme.Accent
+    end
+    if appStateDot and appStateDot.Parent then
+        appStateDot.BackgroundColor3 = color or Theme.Accent
+    end
     statusLabel.TextColor3 = color or Theme.Green
     runStatus.Text = message
     runStatus.TextColor3 = color or Theme.Muted
