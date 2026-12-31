@@ -4912,6 +4912,7 @@ local function synsaveinstance(...)
 			StatusDetail.Position = UDim2.fromOffset(16, 59)
 			StatusDetail.Size = UDim2.new(1, -32, 0, 38)
 			StatusDetail.TextWrapped = true
+			StatusDetail.TextTruncate = Enum.TextTruncate.None
 			StatusDetail.TextYAlignment = Enum.TextYAlignment.Top
 			StatusDetail.Font = Enum.Font.Gotham
 			StatusDetail.Text = "Initializing serializer..."
@@ -5489,7 +5490,7 @@ local function synsaveinstance(...)
 			end
 			setStatusDisplay(
 				"Decompiling scripts",
-				string.format("%d / %d complete • Avg %s/script • ETA %s\nLast processed: %s", completed, DecompileStats.total, formatStatusDuration(averageNow), etaNow, instance.Name),
+				string.format("%d / %d complete • Avg %s/script • ETA %s\nElapsed %s • Failed %d • Last: %s", completed, DecompileStats.total, formatStatusDuration(averageNow), etaNow, formatStatusDuration(os.clock() - (DecompileStats.startedAt or decompileStarted)), DecompileStats.failed, instance.Name),
 				DecompileStats.total > 0 and completed / DecompileStats.total or nil,
 				"DECOMPILE"
 			)
@@ -6896,7 +6897,7 @@ local function synsaveinstance(...)
 					local isLocalScript = instance:IsA("LocalScript")
 					local serverOnly = isLocalScript and instance.RunContext == Enum.RunContext.Server
 						or not isLocalScript and instance:IsA("Script") and instance.RunContext ~= Enum.RunContext.Client
-					if not serverOnly then
+					if not serverOnly and not decompileIgnoreMap[instance] and not (SourceCache and SourceCache[instance]) then
 						totalScripts += 1
 					end
 				end
