@@ -12,7 +12,7 @@
 local REPO = "https://raw.githubusercontent.com/finalcircuitgame-crypto/UniversalSynSaveInstance/main/"
 local CDN_REPO = "https://cdn.jsdelivr.net/gh/finalcircuitgame-crypto/UniversalSynSaveInstance@main/"
 local GUI_NAME = "USSI_Executor_GUI"
-local GUI_VERSION = "v1.14.0"
+local GUI_VERSION = "v1.14.1"
 
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
@@ -992,16 +992,8 @@ local sideDivider = create("Frame", {
     Position = UDim2.new(1, 0, 0, 0),
     Size = UDim2.new(0, 1, 1, 0),
 }, Sidebar)
-local sideLayout = create("UIListLayout", {
-    Padding = UDim.new(0, 5),
-    SortOrder = Enum.SortOrder.LayoutOrder,
-}, Sidebar)
-create("UIPadding", {
-    PaddingTop = UDim.new(0, 14),
-    PaddingLeft = UDim.new(0, 12),
-    PaddingRight = UDim.new(0, 12),
-    PaddingBottom = UDim.new(0, 70),
-}, Sidebar)
+-- Navigation uses explicit coordinates instead of a UIListLayout. This avoids
+-- executor-specific layout ordering/clipping issues that can leave the sidebar blank.
 local sideBrand = create("Frame", {
     BackgroundTransparency = 1,
     Position = UDim2.fromOffset(14, 15),
@@ -1132,13 +1124,19 @@ local function makePage(name)
     pageSubtitle.LayoutOrder = -99
     pageSubtitle.Size = UDim2.new(1, 0, 0, 18)
     pages[name] = page
-    local nav = button(Sidebar, name, 35, false)
     navOrder = navOrder + 10
+    local nav = button(Sidebar, name, 36, false)
+    nav.Name = "Navigation_" .. name
+    nav.Position = UDim2.fromOffset(12, 68 + ((navOrder / 10) - 1) * 41)
+    nav.Size = UDim2.new(1, -24, 0, 36)
     nav.LayoutOrder = navOrder
     nav.TextXAlignment = Enum.TextXAlignment.Left
-    nav.TextSize = 11
+    nav.TextYAlignment = Enum.TextYAlignment.Center
+    nav.TextSize = 12
+    nav.TextTransparency = 0
+    nav.TextStrokeTransparency = 1
     nav.BackgroundTransparency = 1
-    nav.LayoutOrder = navOrder
+    nav.ZIndex = 5
     create("UIPadding", { PaddingLeft = UDim.new(0, 12) }, nav)
     nav.TextColor3 = Theme.Muted
     navButtons[name] = nav
@@ -1169,8 +1167,16 @@ local function applyWindowScale(value)
 end
 
 local statusLabel = label(home, "●  Ready to export", 12, Theme.Green, Enum.Font.GothamMedium)
-local hero = makeCard(home, "Save your experience", "Configure a save and run it through the original USSI engine. The interface does not replace or modify the serializer.")
-local heroButton = button(hero, "Open save settings  →", 38, true)
+local hero = makeCard(home, "Save your experience", "Configure your export, review the selected options, and launch the original USSI save engine.")
+local heroButton = button(hero, "OPEN SAVE SETTINGS   →", 42, true)
+heroButton.Text = "OPEN SAVE SETTINGS   →"
+heroButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+heroButton.TextTransparency = 0
+heroButton.TextStrokeTransparency = 1
+heroButton.TextSize = 13
+heroButton.TextScaled = false
+heroButton.TextWrapped = false
+heroButton.ZIndex = 5
 heroButton.MouseButton1Click:Connect(function()
     switchPage("Save")
 end)
