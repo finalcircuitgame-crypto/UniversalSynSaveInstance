@@ -3879,6 +3879,17 @@ local function synsaveinstance(...)
 	-- end
 
 	local totalsize = 0
+	local DecompileStats = { total = 0, completed = 0, failed = 0, elapsed = 0, startedAt = nil, current = nil }
+
+	local function formatStatusDuration(seconds)
+		seconds = math.max(0, math.floor((tonumber(seconds) or 0) + 0.5))
+		if seconds < 60 then
+			return string.format("%ds", seconds)
+		elseif seconds < 3600 then
+			return string.format("%dm %02ds", math.floor(seconds / 60), seconds % 60)
+		end
+		return string.format("%dh %02dm", math.floor(seconds / 3600), math.floor(seconds % 3600 / 60))
+	end
 
 	local StatusGui
 	local StatusText
@@ -4790,7 +4801,7 @@ local function synsaveinstance(...)
 				previousDetail = StatusDetail and StatusDetail.Text
 			end
 			LoadingText = text
-			setStatusDisplay(text, "This step may take a moment.", nil, "WORKING")
+			setStatusDisplay(text, "Running this operation • waiting for the current step to finish...", nil, "WORKING")
 			IsLoading = true
 			ensureSpinner()
 			if waitForRender then
@@ -4832,7 +4843,7 @@ local function synsaveinstance(...)
 			card.Name = "ProgressCard"
 			card.AnchorPoint = Vector2.new(1, 0)
 			card.Position = UDim2.new(1, 380, 0, 22)
-			card.Size = UDim2.fromOffset(360, 118)
+			card.Size = UDim2.fromOffset(390, 142)
 			card.BackgroundColor3 = Color3.fromRGB(17, 20, 29)
 			card.BorderSizePixel = 0
 			card.Parent = StatusGui
@@ -4899,7 +4910,10 @@ local function synsaveinstance(...)
 			StatusDetail.Name = "Details"
 			StatusDetail.BackgroundTransparency = 1
 			StatusDetail.Position = UDim2.fromOffset(16, 59)
-			StatusDetail.Size = UDim2.new(1, -32, 0, 17)
+			StatusDetail.Size = UDim2.new(1, -32, 0, 38)
+			StatusDetail.TextWrapped = true
+			StatusDetail.TextTruncate = Enum.TextTruncate.None
+			StatusDetail.TextYAlignment = Enum.TextYAlignment.Top
 			StatusDetail.Font = Enum.Font.Gotham
 			StatusDetail.Text = "Initializing serializer..."
 			StatusDetail.TextColor3 = Color3.fromRGB(157, 164, 181)
@@ -4910,7 +4924,7 @@ local function synsaveinstance(...)
 
 			StatusProgressTrack = Instance.new("Frame")
 			StatusProgressTrack.Name = "ProgressTrack"
-			StatusProgressTrack.Position = UDim2.fromOffset(16, 84)
+			StatusProgressTrack.Position = UDim2.fromOffset(16, 105)
 			StatusProgressTrack.Size = UDim2.new(1, -32, 0, 5)
 			StatusProgressTrack.BackgroundColor3 = Color3.fromRGB(42, 46, 61)
 			StatusProgressTrack.BorderSizePixel = 0
@@ -4932,7 +4946,7 @@ local function synsaveinstance(...)
 
 			local footer = Instance.new("TextLabel")
 			footer.BackgroundTransparency = 1
-			footer.Position = UDim2.fromOffset(16, 96)
+			footer.Position = UDim2.fromOffset(16, 117)
 			footer.Size = UDim2.new(1, -32, 0, 13)
 			footer.Font = Enum.Font.GothamMedium
 			footer.Text = "KEEP ROBLOX OPEN WHILE SAVING"
@@ -5449,7 +5463,37 @@ local function synsaveinstance(...)
 				value = "-- [FilteringEnabled] Server Scripts are IMPOSSIBLE to save" -- TODO: Could be not just server scripts in the future
 			end
 		else
+			local decompileStarted = os.clock()
+			DecompileStats.current = instance:GetFullName()
+			local elapsedBefore = DecompileStats.elapsed
+			local completedBefore = DecompileStats.completed
+			local average = completedBefore > 0 and elapsedBefore / completedBefore or nil
+			local remaining = math.max(0, DecompileStats.total - completedBefore)
+			local etaText = average and formatStatusDuration(average * remaining) or "Estimating..."
+			setStatusDisplay(
+				"Decompiling scripts",
+				string.format("%d / %d complete • ETA %s\nCurrent: %s", completedBefore, DecompileStats.total, etaText, instance:GetFullName()),
+				DecompileStats.total > 0 and completedBefore / DecompileStats.total or nil,
+				"DECOMPILE"
+			)
 			value = ldecompile(instance)
+			local elapsed = os.clock() - decompileStarted
+			DecompileStats.completed += 1
+			DecompileStats.elapsed += elapsed
+			local completed = DecompileStats.completed
+			local averageNow = DecompileStats.elapsed / completed
+			local remainingNow = math.max(0, DecompileStats.total - completed)
+			local etaNow = completed >= math.min(2, math.max(1, DecompileStats.total))
+				and formatStatusDuration(averageNow * remainingNow) or "Estimating..."
+			if string.find(value, "^%-%-%[%[ Luacid decompilation failed:", 1) then
+				DecompileStats.failed += 1
+			end
+			setStatusDisplay(
+				"Decompiling scripts",
+				string.format("%d / %d complete • Avg %s/script • ETA %s\nElapsed %s • Failed %d • Last: %s", completed, DecompileStats.total, formatStatusDuration(averageNow), etaNow, formatStatusDuration(os.clock() - (DecompileStats.startedAt or decompileStarted)), DecompileStats.failed, instance.Name),
+				DecompileStats.total > 0 and completed / DecompileStats.total or nil,
+				"DECOMPILE"
+			)
 			if SaveBytecode then
 				local output = SaveBytecode(instance)
 				if output then
@@ -6842,6 +6886,31 @@ local function synsaveinstance(...)
 			end
 		end
 		ctx.mainRoots = mainRoots
+
+		-- Count eligible client-side script containers before serialization. The
+		-- denominator is an estimate because ignored/cached/recovered sources can
+		-- bypass the actual decompiler during emission.
+		if OPTIONS.Decompile then
+			local totalScripts = 0
+			for instance in pairs(ctx.entries) do
+				if isLuaSourceContainer(instance) then
+					local isLocalScript = instance:IsA("LocalScript")
+					local serverOnly = isLocalScript and instance.RunContext == Enum.RunContext.Server
+						or not isLocalScript and instance:IsA("Script") and instance.RunContext ~= Enum.RunContext.Client
+					if not serverOnly and not decompileIgnoreMap[instance] and not (SourceCache and SourceCache[instance]) then
+						totalScripts += 1
+					end
+				end
+			end
+			DecompileStats.total = totalScripts
+			DecompileStats.startedAt = os.clock()
+			setStatusDisplay(
+				"Preparing decompilation",
+				string.format("%d eligible script containers • ETA will appear after timing samples", totalScripts),
+				0,
+				"DECOMPILE"
+			)
+		end
 
 		-- Decompile Lua source while emitting the selected save format. Each
 		-- ModuleScript now waits for Luacid retries to succeed before emission.
