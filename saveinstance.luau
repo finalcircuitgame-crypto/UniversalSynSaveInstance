@@ -6928,8 +6928,11 @@ local function synsaveinstance(...)
 		-- bypass the actual decompiler during emission.
 		if OPTIONS.Decompile then
 			local totalScripts = 0
-			for instance in pairs(ctx.entries) do
-				if isLuaSourceContainer(instance) then
+				for instance in pairs(ctx.entries) do
+				-- collect() also stores virtual wrapper records in ctx.entries.
+				-- Those are Lua tables, not Roblox Instances, and cannot be passed
+				-- to IsA(). Only count real script instances for the ETA.
+				if typeof(instance) == "Instance" and isLuaSourceContainer(instance) then
 					local isLocalScript = instance:IsA("LocalScript")
 					local serverOnly = isLocalScript and instance.RunContext == Enum.RunContext.Server
 						or not isLocalScript and instance:IsA("Script") and instance.RunContext ~= Enum.RunContext.Client
