@@ -17,11 +17,13 @@ local MAIN_URL = BASE_URL .. "main/saveinstance-gui.luau"
 local CDN_MAIN_URL = CDN_BASE_URL .. "main/saveinstance-gui.luau"
 
 -- Stable pinned fallback in case the main branch is temporarily unavailable.
-local FALLBACK_REF = "f69c88f05c50723971a09af95a7fb97e4ae2fd68"
+local FALLBACK_REF = "727b6f55e96e430d16a2d0b98430ac58c40911ac"
 local FALLBACK_URL = BASE_URL .. FALLBACK_REF .. "/saveinstance-gui.luau"
 local CDN_FALLBACK_URL = CDN_BASE_URL .. FALLBACK_REF .. "/saveinstance-gui.luau"
 
-local MIN_VERSION = { 1, 13, 8 }
+-- Reject cached or stale GUI copies that predate the ETA IsA() fix.
+local MIN_VERSION = { 1, 14, 4 }
+local MIN_VERSION_TEXT = "v1.14.4"
 
 local function log(message)
     print("[USSI Loader] " .. tostring(message))
@@ -128,7 +130,7 @@ local function validateGuiSource(source)
         return nil, "missing GUI version marker"
     end
     if not versionAtLeast(version, MIN_VERSION) then
-        return nil, "outdated GUI " .. version
+        return nil, "stale GUI " .. version .. "; expected " .. MIN_VERSION_TEXT .. " or newer"
     end
     if not source:find("USSI_Executor_GUI", 1, true) then
         return nil, "response does not look like the USSI GUI"
