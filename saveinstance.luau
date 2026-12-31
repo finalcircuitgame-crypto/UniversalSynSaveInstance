@@ -5690,6 +5690,13 @@ local function synsaveinstance(...)
 		local PropertyName, ValueType, CanRead, Special =
 			property.Name, property.ValueType, property.CanRead, property.Special
 
+		-- HttpRbxApiService.Capabilities is guarded by Roblox because accessing it
+		-- can initiate authenticated web requests. It is not required for place
+		-- serialization, so never read it from the live service instance.
+		if instance.ClassName == "HttpRbxApiService" and PropertyName == "Capabilities" then
+			return __BREAK
+		end
+
 		-- Hot path
 		if
 			Anonymizers == nil
