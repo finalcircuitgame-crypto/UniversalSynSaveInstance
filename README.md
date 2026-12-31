@@ -43,7 +43,9 @@ In the GUI's **Save → Instance path** field, separate multiple paths with comm
 
 GUI v1.13.8 includes a startup panel with download, compile, and engine initialization stages. During a save, the USSI status card reports hierarchy collection, encoded object counts, output size, and file writing. Percentages are shown only for stages where the engine can measure progress; a single whole-file `writefile` call uses an animated indeterminate bar instead.
 
-## GUI v1.13.8 feature set
+## GUI v1.14.0 product interface
+
+GUI v1.14.0 refreshes the executor workspace with a clearer application shell, persistent navigation, stronger page hierarchy, refined cards and controls, a larger default working area, and a live application-state indicator. Existing save settings, saved preferences, and the underlying serializer remain in place.
 
 GUI v1.13.5 also fixes the startup compile issue caused by exceeding Luau's 200-active-local limit; startup references and saved window geometry are grouped into tables.\n\nThe GUI adds 20 categorized workflow features:
 

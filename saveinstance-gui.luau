@@ -12,7 +12,7 @@
 local REPO = "https://raw.githubusercontent.com/finalcircuitgame-crypto/UniversalSynSaveInstance/main/"
 local CDN_REPO = "https://cdn.jsdelivr.net/gh/finalcircuitgame-crypto/UniversalSynSaveInstance@main/"
 local GUI_NAME = "USSI_Executor_GUI"
-local GUI_VERSION = "v1.13.16"
+local GUI_VERSION = "v1.14.0"
 
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
@@ -345,8 +345,8 @@ local Theme = {
     Border = Color3.fromRGB(43, 48, 61),
     Text = Color3.fromRGB(238, 241, 248),
     Muted = Color3.fromRGB(145, 153, 170),
-    Accent = Color3.fromRGB(119, 104, 255),
-    AccentHover = Color3.fromRGB(139, 126, 255),
+    Accent = Color3.fromRGB(76, 137, 245),
+    AccentHover = Color3.fromRGB(99, 155, 255),
     Green = Color3.fromRGB(74, 205, 142),
     Red = Color3.fromRGB(239, 92, 106),
 }
@@ -356,7 +356,7 @@ local ThemePresets = {
         Background = Color3.fromRGB(15, 17, 23), Surface = Color3.fromRGB(22, 25, 33),
         Surface2 = Color3.fromRGB(29, 33, 43), Border = Color3.fromRGB(43, 48, 61),
         Text = Color3.fromRGB(238, 241, 248), Muted = Color3.fromRGB(145, 153, 170),
-        Accent = Color3.fromRGB(119, 104, 255), AccentHover = Color3.fromRGB(139, 126, 255),
+        Accent = Color3.fromRGB(76, 137, 245), AccentHover = Color3.fromRGB(99, 155, 255),
         Green = Color3.fromRGB(74, 205, 142), Red = Color3.fromRGB(239, 92, 106),
     },
     ["Ocean Blue"] = {
@@ -479,37 +479,37 @@ local function button(parent, text, height, primary)
     local b = create("TextButton", {
         AutoButtonColor = false,
         BackgroundColor3 = primary and Theme.Accent or Theme.Surface2,
-        Size = UDim2.new(1, 0, 0, height or 36),
+        Size = UDim2.new(1, 0, 0, height or 38),
         Text = text,
         TextColor3 = Theme.Text,
-        TextSize = 13,
+        TextSize = 12,
         Font = Enum.Font.GothamMedium,
+        BorderSizePixel = 0,
     }, parent)
     corner(b, 8)
-    local outline = not primary and stroke(b) or nil
+    local outline = not primary and stroke(b, Theme.Border, 0.2) or nil
     local scale = create("UIScale", { Scale = 1 }, b)
-
     b.MouseEnter:Connect(function()
-        tween(scale, 0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Scale = 1.025 })
         if primary then
             tween(b, 0.12, nil, nil, { BackgroundColor3 = Theme.AccentHover })
         elseif outline then
             tween(outline, 0.12, nil, nil, { Color = Theme.Accent, Transparency = 0.15 })
+            tween(b, 0.12, nil, nil, { BackgroundColor3 = Theme.Surface })
         end
     end)
     b.MouseLeave:Connect(function()
-        tween(scale, 0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Scale = 1 })
         if primary then
             tween(b, 0.14, nil, nil, { BackgroundColor3 = Theme.Accent })
         elseif outline then
-            tween(outline, 0.14, nil, nil, { Color = Theme.Border, Transparency = 0 })
+            tween(outline, 0.14, nil, nil, { Color = Theme.Border, Transparency = 0.2 })
+            tween(b, 0.14, nil, nil, { BackgroundColor3 = Theme.Surface2 })
         end
     end)
     b.MouseButton1Down:Connect(function()
-        tween(scale, 0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Scale = 0.97 })
+        tween(scale, 0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Scale = 0.985 })
     end)
     b.MouseButton1Up:Connect(function()
-        tween(scale, 0.1, Enum.EasingStyle.Back, Enum.EasingDirection.Out, { Scale = 1.025 })
+        tween(scale, 0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Scale = 1 })
     end)
     return b
 end
@@ -519,37 +519,46 @@ local function makeCard(parent, title, description)
         BackgroundColor3 = Theme.Surface,
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
+        BorderSizePixel = 0,
     }, parent)
-    corner(card, 10)
-    stroke(card)
+    corner(card, 12)
+    local cardStroke = stroke(card, Theme.Border, 0.18)
     local padding = create("UIPadding", {
-        PaddingTop = UDim.new(0, 15),
-        PaddingBottom = UDim.new(0, 15),
-        PaddingLeft = UDim.new(0, 16),
-        PaddingRight = UDim.new(0, 16),
+        PaddingTop = UDim.new(0, 17),
+        PaddingBottom = UDim.new(0, 17),
+        PaddingLeft = UDim.new(0, 18),
+        PaddingRight = UDim.new(0, 18),
     }, card)
-    registerDensity(padding, "PaddingTop", UDim.new(0, 15), UDim.new(0, 10))
-    registerDensity(padding, "PaddingBottom", UDim.new(0, 15), UDim.new(0, 10))
-    registerDensity(padding, "PaddingLeft", UDim.new(0, 16), UDim.new(0, 12))
-    registerDensity(padding, "PaddingRight", UDim.new(0, 16), UDim.new(0, 12))
+    registerDensity(padding, "PaddingTop", UDim.new(0, 17), UDim.new(0, 11))
+    registerDensity(padding, "PaddingBottom", UDim.new(0, 17), UDim.new(0, 11))
+    registerDensity(padding, "PaddingLeft", UDim.new(0, 18), UDim.new(0, 13))
+    registerDensity(padding, "PaddingRight", UDim.new(0, 18), UDim.new(0, 13))
     local layout = create("UIListLayout", {
-        Padding = UDim.new(0, 11),
+        Padding = UDim.new(0, 10),
         SortOrder = Enum.SortOrder.LayoutOrder,
     }, card)
-    registerDensity(layout, "Padding", UDim.new(0, 11), UDim.new(0, 7))
-    local cardStroke = card:FindFirstChildOfClass("UIStroke")
-    local cardScale = create("UIScale", { Scale = 1 }, card)
+    registerDensity(layout, "Padding", UDim.new(0, 10), UDim.new(0, 7))
+    create("Frame", {
+        BackgroundColor3 = Theme.Accent,
+        BorderSizePixel = 0,
+        Size = UDim2.fromOffset(28, 3),
+        LayoutOrder = -2,
+    }, card)
+    local heading = label(card, title, 13, Theme.Text, Enum.Font.GothamSemibold)
+    heading.LayoutOrder = -1
+    if description then
+        local desc = label(card, description, 10, Theme.Muted)
+        desc.TextWrapped = true
+        desc.Size = UDim2.new(1, 0, 0, 0)
+        desc.AutomaticSize = Enum.AutomaticSize.Y
+        desc.LayoutOrder = 0
+    end
     card.MouseEnter:Connect(function()
-        tween(cardStroke, 0.16, nil, nil, { Color = Theme.Accent, Transparency = 0.2 })
+        tween(cardStroke, 0.16, nil, nil, { Color = Theme.Accent, Transparency = 0.35 })
     end)
     card.MouseLeave:Connect(function()
-        tween(cardStroke, 0.2, nil, nil, { Color = Theme.Border, Transparency = 0 })
+        tween(cardStroke, 0.2, nil, nil, { Color = Theme.Border, Transparency = 0.18 })
     end)
-    label(card, title, 14, Theme.Text, Enum.Font.GothamSemibold)
-    if description then
-        local desc = label(card, description, 11, Theme.Muted)
-        desc.TextWrapped = true
-    end
     return card
 end
 
@@ -864,8 +873,8 @@ showToast = function(message, isError)
 end
 
 local WindowGeometry = {
-    Width = math.clamp(tonumber(getSavedSetting("Window width", 800, "number")) or 800, 620, 1200),
-    Height = math.clamp(tonumber(getSavedSetting("Window height", 560, "number")) or 560, 440, 900),
+    Width = math.clamp(tonumber(getSavedSetting("Window width", 980, "number")) or 980, 760, 1320),
+    Height = math.clamp(tonumber(getSavedSetting("Window height", 680, "number")) or 680, 520, 960),
     X = math.clamp(tonumber(getSavedSetting("Window X", 0, "number")) or 0, -1000, 1000),
     Y = math.clamp(tonumber(getSavedSetting("Window Y", 0, "number")) or 0, -700, 700),
 }
@@ -893,35 +902,62 @@ end
 
 local Topbar = create("Frame", {
     BackgroundColor3 = Theme.Surface,
-    Size = UDim2.new(1, 0, 0, 58),
-}, Window)
-local topAccent = create("Frame", {
-    BackgroundColor3 = Theme.Accent,
+    Size = UDim2.new(1, 0, 0, 64),
     BorderSizePixel = 0,
-    Position = UDim2.new(0, 0, 1, -2),
-    Size = UDim2.new(0, 0, 0, 2),
+}, Window)
+local topDivider = create("Frame", {
+    BackgroundColor3 = Theme.Border,
+    BackgroundTransparency = 0.2,
+    BorderSizePixel = 0,
+    Position = UDim2.new(0, 0, 1, -1),
+    Size = UDim2.new(1, 0, 0, 1),
 }, Topbar)
-tween(topAccent, 0.55, Enum.EasingStyle.Quart, Enum.EasingDirection.Out, {
-    Size = UDim2.new(1, 0, 0, 2)
-})
-local topTitle = label(Topbar, "  USSI", 17, Theme.Text, Enum.Font.GothamBold)
-topTitle.Position = UDim2.fromOffset(15, 8)
-topTitle.Size = UDim2.new(0, 150, 0, 22)
-local topSubtitle = label(Topbar, "UNIVERSAL SYN SAVE INSTANCE  •  " .. GUI_VERSION, 9, Theme.Muted, Enum.Font.GothamMedium)
-topSubtitle.Position = UDim2.fromOffset(17, 31)
-topSubtitle.Size = UDim2.new(0, 260, 0, 15)
+local brandMark = create("Frame", {
+    BackgroundColor3 = Theme.Accent,
+    Position = UDim2.fromOffset(20, 15),
+    Size = UDim2.fromOffset(34, 34),
+    BorderSizePixel = 0,
+}, Topbar)
+corner(brandMark, 10)
+local brandGlyph = label(brandMark, "U", 18, Color3.new(1, 1, 1), Enum.Font.GothamBold)
+brandGlyph.TextXAlignment = Enum.TextXAlignment.Center
+brandGlyph.Size = UDim2.fromScale(1, 1)
+local topTitle = label(Topbar, "Universal Syn Save Instance", 15, Theme.Text, Enum.Font.GothamSemibold)
+topTitle.Position = UDim2.fromOffset(66, 10)
+topTitle.Size = UDim2.new(0, 320, 0, 22)
+local topSubtitle = label(Topbar, "EXPERIENCE EXPORT WORKSPACE  •  " .. GUI_VERSION, 9, Theme.Muted, Enum.Font.GothamMedium)
+topSubtitle.Position = UDim2.fromOffset(67, 33)
+topSubtitle.Size = UDim2.new(0, 360, 0, 15)
+local appState = create("Frame", {
+    BackgroundColor3 = Theme.Surface2,
+    AnchorPoint = Vector2.new(1, 0.5),
+    Position = UDim2.new(1, -94, 0.5, 0),
+    Size = UDim2.fromOffset(82, 26),
+    BorderSizePixel = 0,
+}, Topbar)
+corner(appState, 13)
+local appStateDot = create("Frame", {
+    BackgroundColor3 = Theme.Green,
+    Position = UDim2.fromOffset(10, 9),
+    Size = UDim2.fromOffset(7, 7),
+    BorderSizePixel = 0,
+}, appState)
+corner(appStateDot, 8)
+local appStateText = label(appState, "READY", 9, Theme.Green, Enum.Font.GothamBold)
+appStateText.Position = UDim2.fromOffset(23, 0)
+appStateText.Size = UDim2.new(1, -25, 1, 0)
 local minimize = button(Topbar, "—", 30, false)
-minimize.Size = UDim2.fromOffset(32, 30)
-minimize.Position = UDim2.new(1, -82, 0, 14)
-minimize.TextSize = 18
+minimize.Size = UDim2.fromOffset(30, 30)
+minimize.Position = UDim2.new(1, -78, 0, 17)
+minimize.TextSize = 16
 minimize.MouseButton1Click:Connect(function()
     ScreenGui.Enabled = false
 end)
 
 local close = button(Topbar, "×", 30, false)
-close.Size = UDim2.fromOffset(32, 30)
-close.Position = UDim2.new(1, -44, 0, 14)
-close.TextSize = 20
+close.Size = UDim2.fromOffset(30, 30)
+close.Position = UDim2.new(1, -40, 0, 17)
+close.TextSize = 19
 close.MouseButton1Click:Connect(function()
     if saveRunning and closeGuardToggle and closeGuardToggle() then
         if showToast then showToast("A save is running. Closing is disabled until it finishes.", true) end
@@ -940,26 +976,63 @@ close.MouseButton1Click:Connect(function()
     end)
 end)
 
+
+
 local Sidebar = create("Frame", {
     BackgroundColor3 = Theme.Surface,
-    Position = UDim2.fromOffset(0, 58),
-    Size = UDim2.new(0, 170, 1, -58),
+    Position = UDim2.fromOffset(0, 64),
+    Size = UDim2.new(0, 194, 1, -64),
+    BorderSizePixel = 0,
 }, Window)
+local sideDivider = create("Frame", {
+    BackgroundColor3 = Theme.Border,
+    BackgroundTransparency = 0.2,
+    BorderSizePixel = 0,
+    AnchorPoint = Vector2.new(1, 0),
+    Position = UDim2.new(1, 0, 0, 0),
+    Size = UDim2.new(0, 1, 1, 0),
+}, Sidebar)
 local sideLayout = create("UIListLayout", {
-    Padding = UDim.new(0, 6),
+    Padding = UDim.new(0, 5),
     SortOrder = Enum.SortOrder.LayoutOrder,
 }, Sidebar)
 create("UIPadding", {
-    PaddingTop = UDim.new(0, 18),
+    PaddingTop = UDim.new(0, 14),
     PaddingLeft = UDim.new(0, 12),
     PaddingRight = UDim.new(0, 12),
+    PaddingBottom = UDim.new(0, 70),
 }, Sidebar)
+local sideBrand = create("Frame", {
+    BackgroundTransparency = 1,
+    Position = UDim2.fromOffset(14, 15),
+    Size = UDim2.new(1, -28, 0, 44),
+    LayoutOrder = -10,
+}, Sidebar)
+local sideBrandTitle = label(sideBrand, "WORKSPACE", 9, Theme.Muted, Enum.Font.GothamBold)
+sideBrandTitle.Position = UDim2.fromOffset(0, 1)
+sideBrandTitle.Size = UDim2.new(1, 0, 0, 14)
+local sideBrandSub = label(sideBrand, "Export tools", 13, Theme.Text, Enum.Font.GothamSemibold)
+sideBrandSub.Position = UDim2.fromOffset(0, 17)
+sideBrandSub.Size = UDim2.new(1, 0, 0, 20)
+local sideFooter = create("Frame", {
+    BackgroundColor3 = Theme.Surface2,
+    AnchorPoint = Vector2.new(0, 1),
+    Position = UDim2.new(0, 12, 1, -14),
+    Size = UDim2.fromOffset(170, 42),
+    BorderSizePixel = 0,
+}, Window)
+corner(sideFooter, 9)
+local sideFooterText = label(sideFooter, "USSI  •  " .. GUI_VERSION, 9, Theme.Muted, Enum.Font.GothamMedium)
+sideFooterText.Position = UDim2.fromOffset(10, 0)
+sideFooterText.Size = UDim2.new(1, -20, 1, 0)
 
 local Content = create("Frame", {
     BackgroundTransparency = 1,
-    Position = UDim2.fromOffset(190, 76),
-    Size = UDim2.new(1, -210, 1, -94),
+    Position = UDim2.fromOffset(214, 84),
+    Size = UDim2.new(1, -234, 1, -104),
 }, Window)
+
+
 
 local pages = {}
 local navButtons = {}
@@ -1005,6 +1078,7 @@ local function switchPage(name)
     for pageName, navButton in pairs(navButtons) do
         local selected = pageName == name
         navButton.BackgroundColor3 = selected and Theme.Accent or Theme.Surface2
+        navButton.BackgroundTransparency = selected and 0 or 1
         navButton.TextColor3 = selected and Color3.new(1, 1, 1) or Theme.Muted
         local navScale = navButton:FindFirstChildOfClass("UIScale")
         if navScale then
@@ -1031,6 +1105,7 @@ local function applyThemePreset(name)
     for pageName, navButton in pairs(navButtons) do
         local selected = pages[pageName] == activePage
         navButton.BackgroundColor3 = selected and Theme.Accent or Theme.Surface2
+        navButton.BackgroundTransparency = selected and 0 or 1
         navButton.TextColor3 = selected and Color3.new(1, 1, 1) or Theme.Muted
     end
     return true
@@ -1050,11 +1125,21 @@ local function makePage(name)
     }, Content)
     local pageLayout = create("UIListLayout", { Padding = UDim.new(0, 11), SortOrder = Enum.SortOrder.LayoutOrder }, page)
     registerDensity(pageLayout, "Padding", UDim.new(0, 11), UDim.new(0, 7))
+    local pageTitle = label(page, name, 21, Theme.Text, Enum.Font.GothamSemibold)
+    pageTitle.LayoutOrder = -100
+    pageTitle.Size = UDim2.new(1, 0, 0, 30)
+    local pageSubtitle = label(page, "Configure your export workspace and review the available controls.", 10, Theme.Muted)
+    pageSubtitle.LayoutOrder = -99
+    pageSubtitle.Size = UDim2.new(1, 0, 0, 18)
     pages[name] = page
-    local nav = button(Sidebar, name, 36, false)
-    navOrder = navOrder + 1
+    local nav = button(Sidebar, name, 35, false)
+    navOrder = navOrder + 10
     nav.LayoutOrder = navOrder
     nav.TextXAlignment = Enum.TextXAlignment.Left
+    nav.TextSize = 11
+    nav.BackgroundTransparency = 1
+    nav.LayoutOrder = navOrder
+    create("UIPadding", { PaddingLeft = UDim.new(0, 12) }, nav)
     nav.TextColor3 = Theme.Muted
     navButtons[name] = nav
     nav.MouseButton1Click:Connect(function()
@@ -1083,7 +1168,7 @@ local function applyWindowScale(value)
     setSavedSetting("UI scale", tostring(amount) .. "%")
 end
 
-local statusLabel = label(home, "●  Ready", 12, Theme.Green, Enum.Font.GothamMedium)
+local statusLabel = label(home, "●  Ready to export", 12, Theme.Green, Enum.Font.GothamMedium)
 local hero = makeCard(home, "Save your experience", "Configure a save and run it through the original USSI engine. The interface does not replace or modify the serializer.")
 local heroButton = button(hero, "Open save settings  →", 38, true)
 heroButton.MouseButton1Click:Connect(function()
@@ -1222,10 +1307,10 @@ local resetWindowButton = button(windowCard, "Reset window position and size", 3
 local notificationsToggle = makeToggle(windowCard, "Save completion notifications", "Show a small in-GUI toast when a save finishes or fails.", true)
 closeGuardToggle = makeToggle(windowCard, "Prevent closing during a save", "Ignore the close button while the serializer is running.", true)
 resetWindowButton.MouseButton1Click:Connect(function()
-    Window.Size = UDim2.fromOffset(800, 560)
+    Window.Size = UDim2.fromOffset(980, 680)
     Window.Position = UDim2.fromScale(0.5, 0.5)
-    setSavedSetting("Window width", 800)
-    setSavedSetting("Window height", 560)
+    setSavedSetting("Window width", 980)
+    setSavedSetting("Window height", 680)
     setSavedSetting("Window X", 0)
     setSavedSetting("Window Y", 0)
     if showToast then showToast("Window layout reset.", false) end
@@ -1342,6 +1427,13 @@ local runProgressMode
 
 local function setStatus(message, color, progress)
     statusLabel.Text = "●  " .. message
+    if appStateText and appStateText.Parent then
+        appStateText.Text = color == Theme.Red and "ERROR" or (color == Theme.Green and "READY" or "WORKING")
+        appStateText.TextColor3 = color or Theme.Accent
+    end
+    if appStateDot and appStateDot.Parent then
+        appStateDot.BackgroundColor3 = color or Theme.Accent
+    end
     statusLabel.TextColor3 = color or Theme.Green
     runStatus.Text = message
     runStatus.TextColor3 = color or Theme.Muted
