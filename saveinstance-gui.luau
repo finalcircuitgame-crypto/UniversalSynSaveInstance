@@ -12,7 +12,7 @@
 local REPO = "https://raw.githubusercontent.com/finalcircuitgame-crypto/UniversalSynSaveInstance/main/"
 local CDN_REPO = "https://cdn.jsdelivr.net/gh/finalcircuitgame-crypto/UniversalSynSaveInstance@main/"
 local GUI_NAME = "USSI_Executor_GUI"
-local GUI_VERSION = "v1.14.1"
+local GUI_VERSION = "v1.14.2"
 
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")

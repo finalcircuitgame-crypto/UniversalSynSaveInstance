@@ -3899,6 +3899,7 @@ local function synsaveinstance(...)
 	local StatusProgressFill
 	local StatusProgressTween
 	local StatusProgressMode
+	local StatusMetrics
 	local StatusTweenService = game:GetService("TweenService")
 
 	local function setStatusDisplay(title, detail, progress, phase)
@@ -3914,6 +3915,19 @@ local function synsaveinstance(...)
 		end
 		if phase ~= nil and StatusPhaseText then
 			StatusPhaseText.Text = phase
+		end
+
+		if StatusMetrics then
+			if DecompileStats.total > 0 then
+				local completed = DecompileStats.completed
+				local average = completed > 0 and formatStatusDuration(DecompileStats.elapsed / completed) or "Estimating..."
+				local eta = completed >= math.min(2, math.max(1, DecompileStats.total))
+					and formatStatusDuration((DecompileStats.elapsed / completed) * math.max(0, DecompileStats.total - completed))
+					or "Estimating..."
+				StatusMetrics.Text = string.format("SCRIPTS  %d/%d     AVG  %s     ETA  %s     FAILED  %d", completed, DecompileStats.total, average, eta, DecompileStats.failed)
+			else
+				StatusMetrics.Text = "Preparing workspace details..."
+			end
 		end
 
 		if StatusProgressFill then
@@ -4801,7 +4815,7 @@ local function synsaveinstance(...)
 				previousDetail = StatusDetail and StatusDetail.Text
 			end
 			LoadingText = text
-			setStatusDisplay(text, "Running this operation • waiting for the current step to finish...", nil, "WORKING")
+			setStatusDisplay(text, "Executing: " .. tostring(text) .. ". Waiting for this step to return before continuing.", nil, "WORKING")
 			IsLoading = true
 			ensureSpinner()
 			if waitForRender then
@@ -4842,8 +4856,8 @@ local function synsaveinstance(...)
 			local card = Instance.new("Frame")
 			card.Name = "ProgressCard"
 			card.AnchorPoint = Vector2.new(1, 0)
-			card.Position = UDim2.new(1, 380, 0, 22)
-			card.Size = UDim2.fromOffset(390, 142)
+			card.Position = UDim2.new(1, 560, 0, 22)
+			card.Size = UDim2.fromOffset(540, 222)
 			card.BackgroundColor3 = Color3.fromRGB(17, 20, 29)
 			card.BorderSizePixel = 0
 			card.Parent = StatusGui
@@ -4870,10 +4884,10 @@ local function synsaveinstance(...)
 
 			local header = Instance.new("TextLabel")
 			header.BackgroundTransparency = 1
-			header.Position = UDim2.fromOffset(16, 10)
-			header.Size = UDim2.new(1, -32, 0, 15)
+			header.Position = UDim2.fromOffset(22, 14)
+			header.Size = UDim2.new(1, -44, 0, 18)
 			header.Font = Enum.Font.GothamBold
-			header.Text = "UNIVERSAL SYN SAVE INSTANCE"
+			header.Text = "USSI  /  EXPERIENCE EXPORT"
 			header.TextColor3 = Color3.fromRGB(151, 155, 179)
 			header.TextSize = 9
 			header.TextXAlignment = Enum.TextXAlignment.Left
@@ -4882,8 +4896,8 @@ local function synsaveinstance(...)
 			StatusPhaseText = Instance.new("TextLabel")
 			StatusPhaseText.Name = "Phase"
 			StatusPhaseText.BackgroundColor3 = Color3.fromRGB(40, 38, 66)
-			StatusPhaseText.Position = UDim2.new(1, -94, 0, 8)
-			StatusPhaseText.Size = UDim2.fromOffset(78, 18)
+			StatusPhaseText.Position = UDim2.new(1, -112, 0, 12)
+			StatusPhaseText.Size = UDim2.fromOffset(90, 24)
 			StatusPhaseText.Font = Enum.Font.GothamBold
 			StatusPhaseText.Text = "STARTING"
 			StatusPhaseText.TextColor3 = Color3.fromRGB(181, 171, 255)
@@ -4896,12 +4910,12 @@ local function synsaveinstance(...)
 			StatusText = Instance.new("TextLabel")
 			StatusText.Name = "Status"
 			StatusText.BackgroundTransparency = 1
-			StatusText.Position = UDim2.fromOffset(16, 34)
-			StatusText.Size = UDim2.new(1, -32, 0, 23)
+			StatusText.Position = UDim2.fromOffset(22, 48)
+			StatusText.Size = UDim2.new(1, -44, 0, 30)
 			StatusText.Font = Enum.Font.GothamSemibold
 			StatusText.Text = "Preparing save..."
 			StatusText.TextColor3 = Color3.fromRGB(245, 246, 252)
-			StatusText.TextSize = 15
+			StatusText.TextSize = 19
 			StatusText.TextXAlignment = Enum.TextXAlignment.Left
 			StatusText.TextTruncate = Enum.TextTruncate.AtEnd
 			StatusText.Parent = card
@@ -4909,23 +4923,37 @@ local function synsaveinstance(...)
 			StatusDetail = Instance.new("TextLabel")
 			StatusDetail.Name = "Details"
 			StatusDetail.BackgroundTransparency = 1
-			StatusDetail.Position = UDim2.fromOffset(16, 59)
-			StatusDetail.Size = UDim2.new(1, -32, 0, 38)
+			StatusDetail.Position = UDim2.fromOffset(22, 84)
+			StatusDetail.Size = UDim2.new(1, -44, 0, 58)
 			StatusDetail.TextWrapped = true
 			StatusDetail.TextTruncate = Enum.TextTruncate.None
 			StatusDetail.TextYAlignment = Enum.TextYAlignment.Top
 			StatusDetail.Font = Enum.Font.Gotham
 			StatusDetail.Text = "Initializing serializer..."
 			StatusDetail.TextColor3 = Color3.fromRGB(157, 164, 181)
-			StatusDetail.TextSize = 10
+			StatusDetail.TextSize = 12
 			StatusDetail.TextXAlignment = Enum.TextXAlignment.Left
-			StatusDetail.TextTruncate = Enum.TextTruncate.AtEnd
 			StatusDetail.Parent = card
+
+			StatusMetrics = Instance.new("TextLabel")
+			StatusMetrics.Name = "Metrics"
+			StatusMetrics.BackgroundColor3 = Color3.fromRGB(24, 31, 46)
+			StatusMetrics.Position = UDim2.fromOffset(22, 146)
+			StatusMetrics.Size = UDim2.new(1, -44, 0, 28)
+			StatusMetrics.Font = Enum.Font.GothamMedium
+			StatusMetrics.Text = "Preparing workspace details..."
+			StatusMetrics.TextColor3 = Color3.fromRGB(151, 190, 245)
+			StatusMetrics.TextSize = 10
+			StatusMetrics.TextXAlignment = Enum.TextXAlignment.Center
+			StatusMetrics.Parent = card
+			local metricsCorner = Instance.new("UICorner")
+			metricsCorner.CornerRadius = UDim.new(0, 7)
+			metricsCorner.Parent = StatusMetrics
 
 			StatusProgressTrack = Instance.new("Frame")
 			StatusProgressTrack.Name = "ProgressTrack"
-			StatusProgressTrack.Position = UDim2.fromOffset(16, 105)
-			StatusProgressTrack.Size = UDim2.new(1, -32, 0, 5)
+			StatusProgressTrack.Position = UDim2.fromOffset(22, 183)
+			StatusProgressTrack.Size = UDim2.new(1, -44, 0, 7)
 			StatusProgressTrack.BackgroundColor3 = Color3.fromRGB(42, 46, 61)
 			StatusProgressTrack.BorderSizePixel = 0
 			StatusProgressTrack.ClipsDescendants = true
@@ -4946,8 +4974,8 @@ local function synsaveinstance(...)
 
 			local footer = Instance.new("TextLabel")
 			footer.BackgroundTransparency = 1
-			footer.Position = UDim2.fromOffset(16, 117)
-			footer.Size = UDim2.new(1, -32, 0, 13)
+			footer.Position = UDim2.fromOffset(22, 198)
+			footer.Size = UDim2.new(1, -44, 0, 10)
 			footer.Font = Enum.Font.GothamMedium
 			footer.Text = "KEEP ROBLOX OPEN WHILE SAVING"
 			footer.TextColor3 = Color3.fromRGB(105, 113, 132)
@@ -4994,7 +5022,7 @@ local function synsaveinstance(...)
 				end
 			end
 
-			setStatusDisplay("Preparing save...", "Reading options and initializing...", nil, "STARTING")
+			setStatusDisplay("Preparing your export", "Inspecting the selected experience and preparing the save pipeline.", nil, "STARTING")
 			local showTween = StatusTweenService:Create(
 				card,
 				TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
@@ -5011,6 +5039,7 @@ local function synsaveinstance(...)
 			StatusPhaseText = nil
 			StatusProgressTrack = nil
 			StatusProgressFill = nil
+			StatusMetrics = nil
 		end
 	end
 
