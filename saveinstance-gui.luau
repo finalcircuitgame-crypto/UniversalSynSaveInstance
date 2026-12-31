@@ -1016,11 +1016,11 @@ sideBrandSub.Position = UDim2.fromOffset(0, 17)
 sideBrandSub.Size = UDim2.new(1, 0, 0, 20)
 local sideFooter = create("Frame", {
     BackgroundColor3 = Theme.Surface2,
-    AnchorPoint = Vector2.new(0.5, 1),
-    Position = UDim2.new(0.5, 0, 1, -14),
-    Size = UDim2.new(1, -24, 0, 42),
+    AnchorPoint = Vector2.new(0, 1),
+    Position = UDim2.new(0, 12, 1, -14),
+    Size = UDim2.fromOffset(170, 42),
     BorderSizePixel = 0,
-}, Sidebar)
+}, Window)
 corner(sideFooter, 9)
 local sideFooterText = label(sideFooter, "USSI  •  " .. GUI_VERSION, 9, Theme.Muted, Enum.Font.GothamMedium)
 sideFooterText.Position = UDim2.fromOffset(10, 0)
